@@ -212,7 +212,7 @@ async function main() {
         ot: 30,
         credit: 1,
         status: "full_day",
-        approval: "approved",
+        approval: "auto_approved",
         note: "Nghiệm thu trạm kỹ thuật Gia Lai",
       },
       {
@@ -254,7 +254,7 @@ async function main() {
         ot: 0,
         credit: 0,
         status: "working",
-        approval: "pending_review",
+        approval: "auto_approved",
         note: "Khảo sát điểm lắp đặt thiết bị - Khách hàng A",
       },
     ];
@@ -324,7 +324,7 @@ async function main() {
         ot: 60,
         credit: 1,
         status: "full_day",
-        approval: "pending_review",
+        approval: "auto_approved",
         note: "Kiểm tra tuyến hiện trường Pleiku",
       },
       {
@@ -359,13 +359,13 @@ async function main() {
         day: "2026-12-05",
         mode: "wfh",
         branch: null,
-        inIso: "2026-12-05T01:00:00.000Z",
+        inIso: "2026-12-05T01:22:00.000Z", // 08:22 -> muộn 12p
         outIso: null,
         mins: 0,
-        late: 0,
+        late: 12,
         ot: 0,
         credit: 0,
-        status: "working",
+        status: "late",
         approval: "auto_approved",
         note: null,
       },
@@ -536,10 +536,10 @@ async function main() {
       await supabase.from("notifications").insert([
         {
           recipient_user_id: adminEmp.user_id,
-          event_type: "FIELD_CHECKIN_PENDING",
-          title: "Có 2 bản ghi Check-in hiện trường cần rà soát",
-          body: "Trưởng bộ phận Kỹ thuật và Nguyễn Văn An vừa gửi bản ghi hiện trường.",
-          target_url: "/admin/attendance",
+          event_type: "ATTENDANCE_LATE_ALERT",
+          title: "Có nhân sự đi muộn giờ hành chính",
+          body: "Nguyễn Văn An (VDCD-003) Check-in lúc 08:22 (muộn 12 phút).",
+          target_url: "/admin/attendance?punctuality=late",
         },
         {
           recipient_user_id: adminEmp.user_id,

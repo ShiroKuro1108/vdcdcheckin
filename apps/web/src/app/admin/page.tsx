@@ -117,7 +117,9 @@ export default function AdminDashboardPage() {
   const branchCount = todayRecords.filter((r) => r.check_in_mode === "branch").length;
   const fieldCount = todayRecords.filter((r) => r.check_in_mode === "field").length;
   const wfhCount = todayRecords.filter((r) => r.check_in_mode === "wfh").length;
-  const lateCount = todayRecords.filter((r) => r.late_minutes > 0).length;
+  const lateCount = todayRecords.filter(
+    (r) => r.late_minutes > 0 || r.day_status === "late",
+  ).length;
   const pendingFieldCount = todayRecords.filter(
     (r) => r.approval_status === "pending_review",
   ).length;
@@ -140,7 +142,10 @@ export default function AdminDashboardPage() {
     {
       label: "Tác nghiệp hiện trường",
       value: fieldCount,
-      sub: `${pendingFieldCount} bản ghi chờ rà soát`,
+      sub:
+        pendingFieldCount > 0
+          ? `${pendingFieldCount} bản ghi chờ rà soát`
+          : "Tự động duyệt · kèm ảnh GPS",
       icon: Compass,
       accent: "text-sky-700",
     },
@@ -203,7 +208,17 @@ export default function AdminDashboardPage() {
               <p className={`mt-2 text-3xl font-extrabold ${card.accent}`}>
                 {card.value}
               </p>
-              <p className="mt-1 text-xs text-slate-500">{card.sub}</p>
+              <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
+                <span>{card.sub}</span>
+                {card.label === "Đi muộn hôm nay" && (
+                  <Link
+                    href="/admin/attendance?punctuality=late"
+                    className="font-semibold text-[#E11D2E] hover:underline"
+                  >
+                    Lọc đi muộn →
+                  </Link>
+                )}
+              </div>
             </div>
           );
         })}
@@ -247,51 +262,64 @@ export default function AdminDashboardPage() {
                   </td>
                 </tr>
               ) : (
-                todayRecords.map((rec) => (
-                  <tr key={rec.id} className="hover:bg-slate-50/70">
-                    <td className="px-3 py-2.5 font-semibold text-slate-900">
-                      {rec.employees?.full_name || rec.employee_id}
-                      <span className="ml-1.5 text-[11px] font-normal text-slate-500">
-                        {rec.employees?.employee_code}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span className="rounded-md bg-sky-50 px-2 py-0.5 font-semibold uppercase text-sky-800">
-                        {rec.check_in_mode}
-                      </span>{" "}
-                      <span className="text-slate-500">{rec.check_in_channel}</span>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {formatVietnamDateTime(new Date(rec.check_in_at)).slice(11)}
-                      {rec.late_minutes > 0 && (
-                        <span className="ml-1 text-[#E11D2E]">
-                          (+{rec.late_minutes}p)
+                todayRecords.map((rec) => {
+                  const isLate = rec.late_minutes > 0 || rec.day_status === "late";
+                  const approvalLabel =
+                    rec.approval_status === "auto_approved"
+                      ? "Tự động duyệt"
+                      : rec.approval_status === "approved"
+                        ? "Đã duyệt"
+                        : rec.approval_status === "pending_review"
+                          ? "Chờ rà soát"
+                          : "Từ chối";
+                  return (
+                    <tr key={rec.id} className="hover:bg-slate-50/70">
+                      <td className="px-3 py-2.5 font-semibold text-slate-900">
+                        {rec.employees?.full_name || rec.employee_id}
+                        <span className="ml-1.5 text-[11px] font-normal text-slate-500">
+                          {rec.employees?.employee_code}
                         </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {rec.check_out_at
-                        ? formatVietnamDateTime(new Date(rec.check_out_at)).slice(11)
-                        : "Đang làm"}
-                    </td>
-                    <td className="max-w-xs truncate px-3 py-2.5 text-slate-600">
-                      {rec.check_in_address || `${rec.check_in_lat}, ${rec.check_in_lng}`}
-                    </td>
-                    <td className="px-3 py-2.5 font-semibold">
-                      <span
-                        className={
-                          rec.approval_status === "pending_review"
-                            ? "text-amber-700"
-                            : rec.approval_status === "rejected"
-                              ? "text-[#E11D2E]"
-                              : "text-emerald-700"
-                        }
-                      >
-                        {rec.approval_status}
-                      </span>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span className="rounded-md bg-sky-50 px-2 py-0.5 font-semibold uppercase text-sky-800">
+                          {rec.check_in_mode}
+                        </span>{" "}
+                        <span className="text-slate-500">{rec.check_in_channel}</span>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span className={isLate ? "font-semibold text-[#E11D2E]" : undefined}>
+                          {formatVietnamDateTime(new Date(rec.check_in_at)).slice(11)}
+                        </span>
+                        {isLate && (
+                          <span className="ml-1.5 inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-[#E11D2E]">
+                            Đi muộn (+{rec.late_minutes}p)
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {rec.check_out_at
+                          ? formatVietnamDateTime(new Date(rec.check_out_at)).slice(11)
+                          : "Đang làm"}
+                      </td>
+                      <td className="max-w-xs truncate px-3 py-2.5 text-slate-600">
+                        {rec.check_in_address || `${rec.check_in_lat}, ${rec.check_in_lng}`}
+                      </td>
+                      <td className="px-3 py-2.5 font-semibold">
+                        <span
+                          className={
+                            rec.approval_status === "pending_review"
+                              ? "text-amber-700"
+                              : rec.approval_status === "rejected"
+                                ? "text-[#E11D2E]"
+                                : "text-emerald-700"
+                          }
+                        >
+                          {approvalLabel}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

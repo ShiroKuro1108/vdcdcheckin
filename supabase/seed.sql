@@ -38,7 +38,7 @@ values (
   true,
   false,
   true,
-  'field_requires_review',
+  'all',
   false,
   false,
   '23:55:00',

@@ -9,7 +9,6 @@ import {
 } from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import {
-  getApproverUserIdsForEmployee,
   getCompanySettings,
   resolveShiftForEmployee,
 } from "@/lib/attendance/helpers";
@@ -17,7 +16,6 @@ import { writeAuditLog } from "@/lib/audit/logger";
 import { requireAuth, requireEmployee } from "@/lib/auth/context";
 import { reverseGeocodeNominatim } from "@/lib/geocoding/nominatim";
 import { ApiError, jsonError, parseJsonBody } from "@/lib/http/responses";
-import { notifyUsers } from "@/lib/notifications/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function POST(request: Request) {
@@ -127,9 +125,9 @@ export async function POST(request: Request) {
       }
     }
 
-    // 6. Xử lý 3 chế độ Check-in hợp lệ
+    // 6. Xử lý 3 chế độ Check-in hợp lệ (tất cả mặc định tự động duyệt auto_approved)
     let matchedBranchId: string | null = null;
-    let approvalStatus: AttendanceApprovalStatus = "auto_approved";
+    const approvalStatus: AttendanceApprovalStatus = "auto_approved";
 
     if (body.mode === "branch") {
       let branchQuery = admin
@@ -185,15 +183,6 @@ export async function POST(request: Request) {
           "Tài khoản chưa được cấp quyền chấm công hiện trường.",
         );
       }
-
-      const requireReviewForMobileWeb =
-        body.channel === "mobile_web" &&
-        settings.mobile_web_policy === "field_requires_review";
-
-      approvalStatus =
-        employee.field_auto_approve && !requireReviewForMobileWeb
-          ? "auto_approved"
-          : "pending_review";
     } else if (body.mode === "wfh") {
       if (!employee.can_wfh_check_in) {
         const { data: approvedWfh } = await admin
@@ -275,18 +264,6 @@ export async function POST(request: Request) {
         approvalStatus,
       },
     });
-
-    if (approvalStatus === "pending_review") {
-      const approvers = await getApproverUserIdsForEmployee(employee.id);
-      await notifyUsers({
-        recipientUserIds: approvers,
-        eventType: "FIELD_CHECKIN_PENDING",
-        title: "Có bản ghi Check-in hiện trường cần rà soát",
-        body: `${employee.full_name} (${employee.employee_code}) vừa Check-in hiện trường tại ${serverAddress}.`,
-        targetUrl: "/admin",
-        metadata: { attendanceRecordId: inserted.id },
-      });
-    }
 
     return NextResponse.json({ ok: true, record: inserted }, { status: 201 });
   } catch (err) {

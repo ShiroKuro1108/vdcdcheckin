@@ -157,15 +157,28 @@ export default function MobileHistoryPage() {
                       <span className="text-sm font-bold text-slate-900">
                         {rec.work_date}
                       </span>
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                        {rec.check_in_mode.toUpperCase()} · {rec.day_status}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {(rec.late_minutes > 0 || rec.day_status === "late") && (
+                          <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-[#E11D2E]">
+                            Đi muộn (+{rec.late_minutes}p)
+                          </span>
+                        )}
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                          {rec.check_in_mode.toUpperCase()} · {rec.day_status}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-slate-600">
                       <div>
                         Vào:{" "}
-                        <strong className="text-slate-900">
+                        <strong
+                          className={
+                            rec.late_minutes > 0 || rec.day_status === "late"
+                              ? "text-[#E11D2E]"
+                              : "text-slate-900"
+                          }
+                        >
                           {formatVietnamDateTime(new Date(rec.check_in_at)).slice(11)}
                         </strong>
                       </div>
@@ -188,7 +201,14 @@ export default function MobileHistoryPage() {
 
                     <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px]">
                       <span className="text-slate-500">
-                        Công: <strong>{rec.day_credit}</strong> · Muộn: {rec.late_minutes}p
+                        Công: <strong>{rec.day_credit}</strong> ·{" "}
+                        {rec.late_minutes > 0 || rec.day_status === "late" ? (
+                          <span className="font-semibold text-[#E11D2E]">
+                            Đi muộn {rec.late_minutes}p
+                          </span>
+                        ) : (
+                          <span>Đúng giờ</span>
+                        )}
                       </span>
                       {rec.check_in_photo_url && (
                         <button

@@ -592,9 +592,22 @@ export default function MobileAttendancePage() {
             <div className="mt-3 space-y-2 text-xs text-slate-700">
               <div className="flex items-center justify-between">
                 <span>Vào ca:</span>
-                <strong className="text-slate-900">
-                  {formatVietnamDateTime(new Date(todayRecord.check_in_at))}
-                </strong>
+                <div className="flex items-center gap-1.5">
+                  <strong
+                    className={
+                      todayRecord.late_minutes > 0 || todayRecord.day_status === "late"
+                        ? "text-[#E11D2E]"
+                        : "text-slate-900"
+                    }
+                  >
+                    {formatVietnamDateTime(new Date(todayRecord.check_in_at))}
+                  </strong>
+                  {(todayRecord.late_minutes > 0 || todayRecord.day_status === "late") && (
+                    <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-[#E11D2E]">
+                      Đi muộn (+{todayRecord.late_minutes}p)
+                    </span>
+                  )}
+                </div>
               </div>
               {isSessionOpen ? (
                 <div className="flex items-center justify-between rounded-xl bg-slate-900 px-3.5 py-2.5 text-white">

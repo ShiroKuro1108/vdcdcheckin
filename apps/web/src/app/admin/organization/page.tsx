@@ -399,9 +399,9 @@ export default function AdminOrganizationPage() {
                 }
                 className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs"
               >
-                <option value="field_requires_review">Hậu kiểm hiện trường trên Mobile Web</option>
+                <option value="all">Cho phép toàn bộ chế độ (Tự động duyệt)</option>
                 <option value="branch_only">Chỉ cho phép tại chi nhánh</option>
-                <option value="all">Cho phép toàn bộ chế độ</option>
+                <option value="field_requires_review">Hiện trường (vẫn tự động duyệt khi Check-in)</option>
               </select>
             </div>
 

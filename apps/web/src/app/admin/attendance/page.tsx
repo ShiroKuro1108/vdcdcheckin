@@ -6,7 +6,26 @@ import {
   type AttendanceRecord,
   type Branch,
 } from "@chamcong/shared";
-import { Eye, MapPin, Search, Trash2 } from "lucide-react";
+import { ClockAlert, Eye, MapPin, Search, Trash2 } from "lucide-react";
+
+function isLateRecord(row: Pick<AttendanceRecord, "late_minutes" | "day_status">) {
+  return row.late_minutes > 0 || row.day_status === "late";
+}
+
+function formatApprovalLabel(status: AttendanceRecord["approval_status"]) {
+  switch (status) {
+    case "auto_approved":
+      return "Tự động duyệt";
+    case "approved":
+      return "Đã duyệt";
+    case "pending_review":
+      return "Chờ rà soát";
+    case "rejected":
+      return "Từ chối";
+    default:
+      return status;
+  }
+}
 
 interface AdminAttendanceRow extends AttendanceRecord {
   check_in_photo_url?: string | null;
@@ -31,6 +50,7 @@ export default function AdminAttendancePage() {
   const [mode, setMode] = useState("");
   const [channel, setChannel] = useState("");
   const [approvalStatus, setApprovalStatus] = useState("");
+  const [punctuality, setPunctuality] = useState("");
 
   const inspectorRef = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<AdminAttendanceRow | null>(null);
@@ -38,9 +58,14 @@ export default function AdminAttendancePage() {
   const [reviewing, setReviewing] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  async function loadAttendance(targetPage = page) {
+  async function loadAttendance(
+    targetPage = page,
+    overrides?: { punctuality?: string },
+  ) {
     setLoading(true);
     try {
+      const effectivePunctuality =
+        overrides?.punctuality !== undefined ? overrides.punctuality : punctuality;
       const params = new URLSearchParams({
         page: String(targetPage),
         pageSize: "20",
@@ -51,6 +76,7 @@ export default function AdminAttendancePage() {
       if (mode) params.set("mode", mode);
       if (channel) params.set("channel", channel);
       if (approvalStatus) params.set("approvalStatus", approvalStatus);
+      if (effectivePunctuality) params.set("punctuality", effectivePunctuality);
 
       const res = await fetch(`/api/v1/attendance/history?${params.toString()}`);
       if (res.ok) {
@@ -68,13 +94,23 @@ export default function AdminAttendancePage() {
 
   useEffect(() => {
     let active = true;
+
     async function init() {
+      const urlPunctuality =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("punctuality") || ""
+          : "";
       try {
+        const initParams = new URLSearchParams({ page: "1", pageSize: "20" });
+        if (urlPunctuality) initParams.set("punctuality", urlPunctuality);
         const [attRes, brRes] = await Promise.all([
-          fetch("/api/v1/attendance/history?page=1&pageSize=20"),
+          fetch(`/api/v1/attendance/history?${initParams.toString()}`),
           fetch("/api/v1/admin/branches"),
         ]);
         if (!active) return;
+        if (urlPunctuality) {
+          setPunctuality(urlPunctuality);
+        }
         if (attRes.ok) {
           const json = (await attRes.json()) as {
             items?: AdminAttendanceRow[];
@@ -160,8 +196,8 @@ export default function AdminAttendancePage() {
           Trung tâm Kiểm tra Chấm công &amp; Ảnh Đóng dấu GPS
         </h2>
         <p className="text-xs text-slate-500">
-          Đối chiếu song song ảnh thực địa đã đóng dấu với tọa độ GPS gốc và phê duyệt
-          bản ghi hiện trường
+          Tất cả Check-in hợp lệ được tự động duyệt (auto-approve); HR lọc danh sách{" "}
+          <strong className="text-[#E11D2E]">Đi muộn</strong> và đối chiếu ảnh GPS khi cần
         </p>
       </div>
 
@@ -173,7 +209,7 @@ export default function AdminAttendancePage() {
             setPage(1);
             void loadAttendance(1);
           }}
-          className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-3 lg:grid-cols-6"
+          className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-3 lg:grid-cols-7"
         >
           <div>
             <label htmlFor="f-from" className="block text-[11px] font-semibold text-slate-600">
@@ -250,6 +286,21 @@ export default function AdminAttendancePage() {
               <option value="rejected">Từ chối</option>
             </select>
           </div>
+          <div>
+            <label htmlFor="f-punctuality" className="block text-[11px] font-semibold text-slate-600">
+              Giờ vào (Đi muộn)
+            </label>
+            <select
+              id="f-punctuality"
+              value={punctuality}
+              onChange={(e) => setPunctuality(e.target.value)}
+              className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
+            >
+              <option value="">Tất cả</option>
+              <option value="late">Đi muộn</option>
+              <option value="on_time">Đúng giờ</option>
+            </select>
+          </div>
           <div className="flex items-end gap-2">
             <select
               aria-label="Kênh chấm công"
@@ -271,6 +322,45 @@ export default function AdminAttendancePage() {
           </div>
         </form>
       </search>
+
+      {/* Thanh lọc nhanh đi muộn cho HR */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const next = punctuality === "late" ? "" : "late";
+              setPunctuality(next);
+              setPage(1);
+              void loadAttendance(1, { punctuality: next });
+            }}
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition ${
+              punctuality === "late"
+                ? "border-[#E11D2E] bg-[#E11D2E] text-white shadow-xs"
+                : "border-red-200 bg-red-50 text-[#E11D2E] hover:bg-red-100"
+            }`}
+          >
+            <ClockAlert className="h-3.5 w-3.5" aria-hidden="true" />
+            {punctuality === "late" ? "Đang lọc: Đi muộn (Bấm để bỏ)" : "Lọc nhân viên đi muộn"}
+          </button>
+          {punctuality === "on_time" && (
+            <button
+              type="button"
+              onClick={() => {
+                setPunctuality("");
+                setPage(1);
+                void loadAttendance(1, { punctuality: "" });
+              }}
+              className="inline-flex min-h-9 items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700"
+            >
+              Đang lọc: Đúng giờ ✕
+            </button>
+          )}
+        </div>
+        <span className="text-xs text-slate-500">
+          Hiển thị {items.length} / {total} bản ghi
+        </span>
+      </div>
 
       {/* Bảng dữ liệu */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
@@ -330,13 +420,33 @@ export default function AdminAttendancePage() {
                       </span>
                     </td>
                     <td className="px-3 py-2.5">
-                      {formatVietnamDateTime(new Date(row.check_in_at)).slice(11)} →{" "}
+                      <span
+                        className={
+                          isLateRecord(row) ? "font-semibold text-[#E11D2E]" : undefined
+                        }
+                      >
+                        {formatVietnamDateTime(new Date(row.check_in_at)).slice(11)}
+                      </span>{" "}
+                      →{" "}
                       {row.check_out_at
                         ? formatVietnamDateTime(new Date(row.check_out_at)).slice(11)
                         : "Mở"}
                     </td>
                     <td className="px-3 py-2.5">
-                      Công: <strong>{row.day_credit}</strong> · Muộn {row.late_minutes}p
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>
+                          Công: <strong>{row.day_credit}</strong>
+                        </span>
+                        {isLateRecord(row) ? (
+                          <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-[#E11D2E]">
+                            Đi muộn (+{row.late_minutes}p)
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                            Đúng giờ
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3 py-2.5 font-semibold">
                       <span
@@ -348,7 +458,7 @@ export default function AdminAttendancePage() {
                               : "text-emerald-700"
                         }
                       >
-                        {row.approval_status}
+                        {formatApprovalLabel(row.approval_status)}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right">
@@ -477,7 +587,21 @@ export default function AdminAttendancePage() {
                   </div>
                   <div className="flex justify-between">
                     <dt>Giờ vào máy chủ:</dt>
-                    <dd>{formatVietnamDateTime(new Date(selected.check_in_at))}</dd>
+                    <dd className={isLateRecord(selected) ? "font-semibold text-[#E11D2E]" : undefined}>
+                      {formatVietnamDateTime(new Date(selected.check_in_at))}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt>Tình trạng giờ vào:</dt>
+                    <dd>
+                      {isLateRecord(selected) ? (
+                        <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-[#E11D2E]">
+                          Đi muộn (+{selected.late_minutes}p)
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-emerald-700">Đúng giờ</span>
+                      )}
+                    </dd>
                   </div>
                 </dl>
                 {selected.field_note && (

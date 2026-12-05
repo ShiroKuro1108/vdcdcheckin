@@ -16,6 +16,9 @@ export async function GET(request: Request) {
     const mode = searchParams.get("mode");
     const channel = searchParams.get("channel");
     const approvalStatus = searchParams.get("approvalStatus");
+    const punctuality =
+      searchParams.get("punctuality") ||
+      (searchParams.get("lateOnly") === "true" ? "late" : null);
     const page = Math.max(1, Number(searchParams.get("page") || "1"));
     const pageSize = Math.min(100, Math.max(1, Number(searchParams.get("pageSize") || "20")));
 
@@ -78,6 +81,11 @@ export async function GET(request: Request) {
     if (mode) query = query.eq("check_in_mode", mode);
     if (channel) query = query.eq("check_in_channel", channel);
     if (approvalStatus) query = query.eq("approval_status", approvalStatus);
+    if (punctuality === "late") {
+      query = query.or("late_minutes.gt.0,day_status.eq.late");
+    } else if (punctuality === "on_time") {
+      query = query.eq("late_minutes", 0).neq("day_status", "late");
+    }
 
     const { data, count, error } = await query;
     if (error) {

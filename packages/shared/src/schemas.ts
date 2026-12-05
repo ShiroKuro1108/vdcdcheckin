@@ -231,7 +231,7 @@ export const adminEmployeeCreateSchema = z.object({
   defaultShiftId: z.string().uuid().optional(),
   canFieldCheckIn: z.boolean().default(false),
   canWfhCheckIn: z.boolean().default(false),
-  fieldAutoApprove: z.boolean().default(false),
+  fieldAutoApprove: z.boolean().default(true),
   baseSalary: z.number().min(0).default(0),
   fixedAllowance: z.number().min(0).default(0),
   fieldAllowancePerDay: z.number().min(0).default(0),
