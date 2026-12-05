@@ -384,6 +384,13 @@ export default function AdminPayrollPage() {
                   </button>
                 )}
                 <a
+                  href={`/api/v1/payroll/periods/${activePeriod.id}/export?format=pdf`}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 font-semibold text-slate-800 hover:bg-slate-50"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Xuất PDF
+                </a>
+                <a
                   href={`/api/v1/payroll/periods/${activePeriod.id}/export?format=xlsx`}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 font-semibold text-slate-800 hover:bg-slate-50"
                 >

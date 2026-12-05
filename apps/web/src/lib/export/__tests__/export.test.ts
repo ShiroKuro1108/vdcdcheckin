@@ -1,11 +1,15 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
+import { readVietnameseCurrency } from "../formatters";
 import {
   buildPayrollCsvBuffer,
   buildPayrollXlsxBuffer,
   type PayrollExportRow,
 } from "../payroll-excel";
-import { buildEmployeePayslipPdfBuffer } from "../payroll-pdf";
+import {
+  buildEmployeePayslipPdfBuffer,
+  buildPayrollSummaryPdfBuffer,
+} from "../payroll-pdf";
 
 const SAMPLE_ROW: PayrollExportRow = {
   employeeCode: "NV001",
@@ -60,20 +64,52 @@ describe("Payroll Export Services (PDF / XLSX / CSV)", () => {
     expect(header).toBe("%PDF-");
   });
 
-  it("generates XLSX workbook and sanitizes spreadsheet formula injection", async () => {
-    const xlsxBytes = await buildPayrollXlsxBuffer({
+  it("generates administrative PDF summary report across multiple employees", async () => {
+    const pdfBytes = await buildPayrollSummaryPdfBuffer({
+      companyName: "Công ty Demo Chấm Công Việt Nam",
+      branchName: "Chi nhánh Gia Lai",
       periodCode: "2026-12",
-      periodTitle: "Tháng 12/2026",
+      periodTitle: "Bảng lương Tháng 12/2026",
+      periodStart: "2026-12-01",
+      periodEnd: "2026-12-31",
+      periodStatus: "approved",
       rows: [SAMPLE_ROW],
     });
 
-    expect(xlsxBytes.byteLength).toBeGreaterThan(1000);
+    expect(pdfBytes.byteLength).toBeGreaterThan(2000);
+    expect(new TextDecoder().decode(pdfBytes.slice(0, 5))).toBe("%PDF-");
+  });
+
+  it("reads Vietnamese currency amounts cleanly into formal words", () => {
+    expect(readVietnameseCurrency(17_400_000)).toBe(
+      "Mười bảy triệu bốn trăm nghìn đồng",
+    );
+    expect(readVietnameseCurrency(105_000)).toBe("Một trăm lẻ năm nghìn đồng");
+    expect(readVietnameseCurrency(0)).toBe("Không đồng");
+  });
+
+  it("generates formal administrative XLSX workbook and sanitizes formula injection", async () => {
+    const xlsxBytes = await buildPayrollXlsxBuffer({
+      companyName: "Công ty Demo Chấm Công Việt Nam",
+      branchName: "Trụ sở chính TP.HCM",
+      periodCode: "2026-12",
+      periodTitle: "Tháng 12/2026",
+      periodStart: "2026-12-01",
+      periodEnd: "2026-12-31",
+      periodStatus: "draft",
+      rows: [SAMPLE_ROW],
+    });
+
+    expect(xlsxBytes.byteLength).toBeGreaterThan(3000);
 
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(xlsxBytes) as unknown as ArrayBuffer);
     const sheet = wb.getWorksheet("Bảng Lương");
     expect(sheet).toBeDefined();
-    const noteCell = sheet?.getRow(4).getCell(24).value;
+    expect(sheet?.getCell("N1").value).toBe("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM");
+    expect(sheet?.getCell("A5").value).toBe("BẢNG THANH TOÁN TIỀN LƯƠNG VÀ PHỤ CẤP");
+    // Data starts on row 11, column 25 (Y) is Ghi chú điều chỉnh
+    const noteCell = sheet?.getRow(11).getCell(25).value;
     expect(noteCell).toBe("'=SUM(A1:A2) Thưởng hoàn thành dự án");
   });
 

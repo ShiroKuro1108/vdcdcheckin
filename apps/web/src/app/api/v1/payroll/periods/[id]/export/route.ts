@@ -8,7 +8,10 @@ import {
   buildPayrollXlsxBuffer,
   type PayrollExportRow,
 } from "@/lib/export/payroll-excel";
-import { buildEmployeePayslipPdfBuffer } from "@/lib/export/payroll-pdf";
+import {
+  buildEmployeePayslipPdfBuffer,
+  buildPayrollSummaryPdfBuffer,
+} from "@/lib/export/payroll-pdf";
 import { ApiError, assertUuid, jsonError } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -124,9 +127,21 @@ export async function GET(
     });
 
     const safePeriod = sanitizeFilename(period.period_code);
+    const settings = await getCompanySettings();
+    let branchName: string | undefined;
+    if (period.branch_id) {
+      const { data: branchRow } = await admin
+        .from("branches")
+        .select("name")
+        .eq("id", period.branch_id)
+        .maybeSingle();
+      branchName = (branchRow?.name as string | undefined) ?? undefined;
+    }
+
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: period.branch_id ?? null,
       action: "PAYROLL_EXPORT",
       entityType: "payroll_periods",
       entityId: id,
@@ -138,29 +153,44 @@ export async function GET(
     });
 
     if (format === "pdf") {
-      if (authorizedItems.length > 1) {
-        throw new ApiError(
-          400,
-          "PDF_SINGLE_EMPLOYEE_ONLY",
-          "Xuất PDF áp dụng cho phiếu lương từng nhân viên (truyền employeeId hoặc xuất XLSX/CSV cho toàn bộ).",
-        );
+      if (targetEmployeeId && authorizedItems.length === 1) {
+        const firstItem = authorizedItems[0]!;
+        const firstRow = exportRows[0]!;
+        const pdfBytes = await buildEmployeePayslipPdfBuffer({
+          ...firstRow,
+          companyName: settings.company_name,
+          periodCode: period.period_code,
+          periodTitle: period.title,
+          periodStart: period.start_date,
+          periodEnd: period.end_date,
+          periodStatus: period.status,
+          dailyBreakdown: (firstItem.daily_breakdown as PayrollDailyBreakdown[]) ?? [],
+        });
+
+        const fileName = `phieu-luong-${safePeriod}-${sanitizeFilename(firstRow.employeeCode)}.pdf`;
+        return new NextResponse(Buffer.from(pdfBytes), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": `attachment; filename="${fileName}"`,
+            "Cache-Control": "no-store",
+          },
+        });
       }
 
-      const firstItem = authorizedItems[0]!;
-      const firstRow = exportRows[0]!;
-      const settings = await getCompanySettings();
-      const pdfBytes = await buildEmployeePayslipPdfBuffer({
-        ...firstRow,
+      const summaryPdfBytes = await buildPayrollSummaryPdfBuffer({
         companyName: settings.company_name,
+        branchName: branchName || exportRows[0]?.branchName,
         periodCode: period.period_code,
         periodTitle: period.title,
         periodStart: period.start_date,
         periodEnd: period.end_date,
-        dailyBreakdown: (firstItem.daily_breakdown as PayrollDailyBreakdown[]) ?? [],
+        periodStatus: period.status,
+        rows: exportRows,
       });
 
-      const fileName = `phieu-luong-${safePeriod}-${sanitizeFilename(firstRow.employeeCode)}.pdf`;
-      return new NextResponse(Buffer.from(pdfBytes), {
+      const fileName = `bang-luong-${safePeriod}.pdf`;
+      return new NextResponse(Buffer.from(summaryPdfBytes), {
         status: 200,
         headers: {
           "Content-Type": "application/pdf",
@@ -172,8 +202,13 @@ export async function GET(
 
     if (format === "xlsx") {
       const xlsxBytes = await buildPayrollXlsxBuffer({
+        companyName: settings.company_name,
+        branchName: branchName || exportRows[0]?.branchName,
         periodCode: period.period_code,
         periodTitle: period.title,
+        periodStart: period.start_date,
+        periodEnd: period.end_date,
+        periodStatus: period.status,
         rows: exportRows,
       });
       const fileName = `bang-luong-${safePeriod}.xlsx`;
