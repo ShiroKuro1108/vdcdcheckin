@@ -16,13 +16,14 @@ function readAllMigrations() {
 }
 
 describe("Phase 1 SQL migrations security & integrity", () => {
-  it("contains ordered SQL migration files 0001..0004", () => {
+  it("contains ordered SQL migration files 0001..0005", () => {
     const migrations = readAllMigrations();
     expect(migrations.map((m) => m.file)).toEqual([
       "0001_core_schema.sql",
       "0002_attendance_leave_payroll.sql",
       "0003_rls_and_triggers.sql",
       "0004_storage_buckets.sql",
+      "0005_superadmin_and_branch_scopes.sql",
     ]);
   });
 
@@ -34,7 +35,7 @@ describe("Phase 1 SQL migrations security & integrity", () => {
       combinedSql.matchAll(/create table if not exists public\.([a-z0-9_]+)/gi),
     ).map((m) => m[1]);
 
-    expect(tableMatches.length).toBe(24);
+    expect(tableMatches.length).toBe(25);
 
     for (const tableName of tableMatches) {
       const rlsPattern = new RegExp(

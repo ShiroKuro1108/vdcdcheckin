@@ -77,6 +77,7 @@ export interface Shift {
   id: string;
   code: string;
   name: string;
+  branch_id?: string | null;
   start_time: string;
   end_time: string;
   is_overnight: boolean;
@@ -165,6 +166,7 @@ export interface LeaveRequestRecord {
 
 export interface PayrollPeriod {
   id: string;
+  branch_id?: string | null;
   period_code: string;
   title: string;
   start_date: string;
@@ -172,4 +174,9 @@ export interface PayrollPeriod {
   status: PayrollStatus;
   total_employees: number;
   total_net_pay: number;
+  branches?: {
+    id?: string;
+    code?: string;
+    name?: string;
+  } | null;
 }

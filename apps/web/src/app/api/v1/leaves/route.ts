@@ -36,24 +36,30 @@ export async function GET(request: Request) {
       throw new ApiError(500, "LEAVE_QUERY_FAILED", error.message);
     }
 
-    const items =
-      ctx.profile.role === "manager" && ctx.employee
-        ? (data ?? []).filter((row) => {
-            const emp = row.employees as {
-              id: string;
-              primary_branch_id: string;
-              department_id: string;
-            };
-            return (
-              emp.id === ctx.employee?.id ||
-              ctx.managerScopes.some(
-                (s) =>
-                  (s.branch_id === null || s.branch_id === emp.primary_branch_id) &&
-                  (s.department_id === null || s.department_id === emp.department_id),
-              )
-            );
-          })
-        : (data ?? []);
+    const items = (data ?? []).filter((row) => {
+      if (ctx.profile.role === "superadmin" || ctx.profile.role === "employee") {
+        return true;
+      }
+      const emp = row.employees as {
+        id: string;
+        primary_branch_id: string;
+        department_id: string;
+      };
+      if (ctx.profile.role === "admin") {
+        return ctx.adminBranchIds.includes(emp.primary_branch_id);
+      }
+      if (ctx.profile.role === "manager" && ctx.employee) {
+        return (
+          emp.id === ctx.employee.id ||
+          ctx.managerScopes.some(
+            (s) =>
+              (s.branch_id === null || s.branch_id === emp.primary_branch_id) &&
+              (s.department_id === null || s.department_id === emp.department_id),
+          )
+        );
+      }
+      return false;
+    });
 
     return NextResponse.json({ ok: true, items });
   } catch (err) {

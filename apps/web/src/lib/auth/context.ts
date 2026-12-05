@@ -16,6 +16,7 @@ export interface AuthContext {
   profile: UserProfile;
   employee: EmployeeSummary | null;
   managerScopes: ManagerScope[];
+  adminBranchIds: string[];
 }
 
 function extractBearerToken(request: Request): string | null {
@@ -108,11 +109,25 @@ export async function requireAuth(
     managerScopes = (scopes ?? []) as ManagerScope[];
   }
 
+  let adminBranchIds: string[] = [];
+  if (profile.role === "admin") {
+    const { data: branchScopes, error: scopeErr } = await admin
+      .from("admin_branch_scopes")
+      .select("branch_id")
+      .eq("user_id", userId);
+    if (!scopeErr && branchScopes) {
+      adminBranchIds = Array.from(
+        new Set(branchScopes.map((s) => s.branch_id as string)),
+      );
+    }
+  }
+
   return {
     userId,
     profile,
     employee: employee ?? null,
     managerScopes,
+    adminBranchIds,
   };
 }
 
@@ -129,12 +144,76 @@ export function requireRole(ctx: AuthContext, allowed: readonly UserRole[]) {
   }
 }
 
+export function isSuperAdmin(ctx: AuthContext): boolean {
+  return ctx.profile.role === "superadmin";
+}
+
+export function requireBranchAccess(ctx: AuthContext, branchId: string | null | undefined): string {
+  if (!branchId) {
+    if (isSuperAdmin(ctx)) {
+      throw new ApiError(400, "MISSING_BRANCH_ID", "Vui lòng chọn chi nhánh / doanh nghiệp.");
+    }
+    throw new ApiError(403, "FORBIDDEN", "Tài khoản Admin không được thao tác dữ liệu toàn hệ thống.");
+  }
+  if (isSuperAdmin(ctx)) {
+    return branchId;
+  }
+  if (ctx.profile.role === "admin" && ctx.adminBranchIds.includes(branchId)) {
+    return branchId;
+  }
+  throw new ApiError(
+    403,
+    "BRANCH_FORBIDDEN",
+    "Bạn chỉ được quản lý và thao tác trong phạm vi chi nhánh được phân công.",
+  );
+}
+
+export function resolveBranchScopeForWrite(
+  ctx: AuthContext,
+  requestedBranchId?: string | null,
+): string | null {
+  if (isSuperAdmin(ctx)) {
+    return requestedBranchId ?? null;
+  }
+  if (ctx.profile.role !== "admin") {
+    throw new ApiError(403, "FORBIDDEN", "Bạn không có quyền thực hiện thao tác này.");
+  }
+  if (ctx.adminBranchIds.length === 0) {
+    throw new ApiError(
+      403,
+      "NO_BRANCH_SCOPE",
+      "Tài khoản Admin chưa được Superadmin phân công chi nhánh quản lý.",
+    );
+  }
+  if (requestedBranchId) {
+    return requireBranchAccess(ctx, requestedBranchId);
+  }
+  if (ctx.adminBranchIds.length === 1) {
+    return ctx.adminBranchIds[0] ?? null;
+  }
+  throw new ApiError(
+    400,
+    "BRANCH_SELECTION_REQUIRED",
+    "Bạn phụ trách nhiều chi nhánh; vui lòng chọn cụ thể chi nhánh thao tác.",
+  );
+}
+
 export async function canManageEmployee(
   ctx: AuthContext,
   targetEmployeeId: string,
 ): Promise<boolean> {
-  if (ctx.profile.role === "admin") {
+  if (ctx.profile.role === "superadmin") {
     return true;
+  }
+  if (ctx.profile.role === "admin") {
+    if (ctx.adminBranchIds.length === 0) return false;
+    const admin = createAdminClient();
+    const { data: target } = await admin
+      .from("employees")
+      .select("primary_branch_id")
+      .eq("id", targetEmployeeId)
+      .maybeSingle<{ primary_branch_id: string }>();
+    return Boolean(target && ctx.adminBranchIds.includes(target.primary_branch_id));
   }
   if (ctx.profile.role !== "manager" || !ctx.employee) {
     return false;
@@ -166,8 +245,18 @@ export async function canViewEmployeePayroll(
   ctx: AuthContext,
   targetEmployeeId: string,
 ): Promise<boolean> {
-  if (ctx.profile.role === "admin") return true;
+  if (ctx.profile.role === "superadmin") return true;
   if (ctx.employee?.id === targetEmployeeId) return true;
+  if (ctx.profile.role === "admin") {
+    if (ctx.adminBranchIds.length === 0) return false;
+    const admin = createAdminClient();
+    const { data: target } = await admin
+      .from("employees")
+      .select("primary_branch_id")
+      .eq("id", targetEmployeeId)
+      .maybeSingle<{ primary_branch_id: string }>();
+    return Boolean(target && ctx.adminBranchIds.includes(target.primary_branch_id));
+  }
   if (ctx.profile.role !== "manager" || !ctx.employee) return false;
 
   const admin = createAdminClient();

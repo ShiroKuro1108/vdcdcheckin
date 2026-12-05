@@ -2,7 +2,7 @@ import type { PayrollDailyBreakdown } from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import { getCompanySettings } from "@/lib/attendance/helpers";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { canViewEmployeePayroll, requireAuth } from "@/lib/auth/context";
+import { canViewEmployeePayroll, requireAuth, requireBranchAccess } from "@/lib/auth/context";
 import {
   buildPayrollCsvBuffer,
   buildPayrollXlsxBuffer,
@@ -40,8 +40,11 @@ export async function GET(
       .maybeSingle();
 
     if (!period) throw new ApiError(404, "PAYROLL_NOT_FOUND", "Không tìm thấy kỳ lương.");
-    if (ctx.profile.role !== "admin" && period.status === "draft") {
+    if (!["superadmin", "admin"].includes(ctx.profile.role) && period.status === "draft") {
       throw new ApiError(403, "PAYROLL_NOT_PUBLISHED", "Bảng lương chưa được phát hành.");
+    }
+    if (ctx.profile.role === "admin") {
+      requireBranchAccess(ctx, period.branch_id);
     }
 
     const targetEmployeeId =

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { canViewEmployeePayroll, requireAuth, requireRole } from "@/lib/auth/context";
+import { canViewEmployeePayroll, requireAuth, requireBranchAccess, requireRole } from "@/lib/auth/context";
 import { ApiError, assertUuid, jsonError } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -24,8 +24,11 @@ export async function GET(
       throw new ApiError(404, "PAYROLL_NOT_FOUND", "Không tìm thấy kỳ lương.");
     }
 
-    if (ctx.profile.role !== "admin" && period.status === "draft") {
+    if (!["superadmin", "admin"].includes(ctx.profile.role) && period.status === "draft") {
       throw new ApiError(403, "PAYROLL_NOT_PUBLISHED", "Kỳ lương này chưa được phát hành.");
+    }
+    if (ctx.profile.role === "admin") {
+      requireBranchAccess(ctx, period.branch_id);
     }
 
     const { data: rawItems, error } = await admin
@@ -61,7 +64,7 @@ export async function DELETE(
 ) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const { id } = await context.params;
     assertUuid(id);
     const admin = createAdminClient();
@@ -74,6 +77,9 @@ export async function DELETE(
 
     if (!period) {
       throw new ApiError(404, "PAYROLL_NOT_FOUND", "Không tìm thấy kỳ lương.");
+    }
+    if (ctx.profile.role === "admin") {
+      requireBranchAccess(ctx, period.branch_id);
     }
 
     if (period.status !== "draft") {
@@ -90,6 +96,7 @@ export async function DELETE(
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: period.branch_id,
       action: "PAYROLL_PERIOD_DELETE",
       entityType: "payroll_periods",
       entityId: id,

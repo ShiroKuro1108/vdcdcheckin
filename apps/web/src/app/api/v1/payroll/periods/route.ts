@@ -2,7 +2,7 @@ import { computeEmployeePayroll, payrollPeriodCreateSchema } from "@chamcong/sha
 import { NextResponse } from "next/server";
 import { getCompanySettings } from "@/lib/attendance/helpers";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { requireAuth, requireRole } from "@/lib/auth/context";
+import { requireAuth, requireRole, resolveBranchScopeForWrite } from "@/lib/auth/context";
 import { ApiError, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -13,12 +13,20 @@ export async function GET(request: Request) {
 
     let query = admin
       .from("payroll_periods")
-      .select("*")
+      .select("*, branches(id, code, name)")
       .order("start_date", { ascending: false })
       .limit(36);
 
-    if (ctx.profile.role !== "admin") {
+    if (ctx.profile.role === "admin") {
+      if (ctx.adminBranchIds.length === 0) {
+        return NextResponse.json({ ok: true, items: [] });
+      }
+      query = query.in("branch_id", ctx.adminBranchIds);
+    } else if (ctx.profile.role !== "superadmin") {
       query = query.in("status", ["approved", "paid_locked"]);
+      if (ctx.employee) {
+        query = query.or(`branch_id.is.null,branch_id.eq.${ctx.employee.primary_branch_id}`);
+      }
     }
 
     const { data, error } = await query;
@@ -33,8 +41,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const body = await parseJsonBody(request, payrollPeriodCreateSchema);
+    const scopedBranchId = resolveBranchScopeForWrite(ctx, body.branchId);
     const admin = createAdminClient();
     const settings = await getCompanySettings();
 
@@ -43,11 +52,16 @@ export async function POST(request: Request) {
     }
 
     const periodCode = body.periodCode.trim();
-    const { data: existingPeriod } = await admin
+    let existingQuery = admin
       .from("payroll_periods")
       .select("*")
-      .eq("period_code", periodCode)
-      .maybeSingle();
+      .eq("period_code", periodCode);
+
+    existingQuery = scopedBranchId
+      ? existingQuery.eq("branch_id", scopedBranchId)
+      : existingQuery.is("branch_id", null);
+
+    const { data: existingPeriod } = await existingQuery.maybeSingle();
 
     if (existingPeriod) {
       if (existingPeriod.status !== "draft") {
@@ -109,6 +123,7 @@ export async function POST(request: Request) {
       const { data: insertedPeriod, error: periodErr } = await admin
         .from("payroll_periods")
         .insert({
+          branch_id: scopedBranchId,
           period_code: periodCode,
           title: body.title,
           start_date: body.startDate,
@@ -129,12 +144,26 @@ export async function POST(request: Request) {
       period = insertedPeriod;
     }
 
+    let empQuery = admin
+      .from("employees")
+      .select("id")
+      .eq("employment_status", "active");
+    if (scopedBranchId) {
+      empQuery = empQuery.eq("primary_branch_id", scopedBranchId);
+    }
+
+    let holidayQuery = admin
+      .from("holidays")
+      .select("holiday_date")
+      .gte("holiday_date", body.startDate)
+      .lte("holiday_date", body.endDate);
+    holidayQuery = scopedBranchId
+      ? holidayQuery.or(`branch_id.is.null,branch_id.eq.${scopedBranchId}`)
+      : holidayQuery.is("branch_id", null);
+
     const [{ data: employees }, { data: compensations }, { data: attendanceRows }, { data: leaveRows }, { data: holidayRows }] =
       await Promise.all([
-        admin
-          .from("employees")
-          .select("id")
-          .eq("employment_status", "active"),
+        empQuery,
         admin.from("employee_compensation").select("*"),
         admin
           .from("attendance_records")
@@ -149,11 +178,7 @@ export async function POST(request: Request) {
           .in("status", ["approved", "cancel_requested"])
           .lte("start_date", body.endDate)
           .gte("end_date", body.startDate),
-        admin
-          .from("holidays")
-          .select("holiday_date")
-          .gte("holiday_date", body.startDate)
-          .lte("holiday_date", body.endDate),
+        holidayQuery,
       ]);
 
     const compByEmp = new Map(
@@ -235,6 +260,7 @@ export async function POST(request: Request) {
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: scopedBranchId,
       action: body.recalculate
         ? "PAYROLL_PERIOD_RECALCULATE"
         : "PAYROLL_PERIOD_GENERATE",

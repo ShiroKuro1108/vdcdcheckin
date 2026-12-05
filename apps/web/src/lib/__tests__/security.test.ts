@@ -8,6 +8,12 @@ import { POST as postAutoCheckout } from "@/app/api/v1/cron/auto-checkout/route"
 import { GET as getLeaves } from "@/app/api/v1/leaves/route";
 import { GET as exportPayroll } from "@/app/api/v1/payroll/periods/[id]/export/route";
 import { GET as getPayrollPeriods } from "@/app/api/v1/payroll/periods/route";
+import {
+  GET as getSuperadminAdmins,
+  POST as postSuperadminAdmins,
+} from "@/app/api/v1/superadmin/admins/route";
+import { GET as getSuperadminOverview } from "@/app/api/v1/superadmin/overview/route";
+import { requireBranchAccess, resolveBranchScopeForWrite, type AuthContext } from "@/lib/auth/context";
 import { ApiError, assertUuid } from "@/lib/http/responses";
 
 describe("Phase 5 Security & Fail-Closed Audit Tests", () => {
@@ -42,6 +48,15 @@ describe("Phase 5 Security & Fail-Closed Audit Tests", () => {
       getSettings(new Request("http://localhost:3000/api/v1/admin/settings")),
       getAuditLogs(new Request("http://localhost:3000/api/v1/admin/audit-logs")),
       getLeaves(new Request("http://localhost:3000/api/v1/leaves")),
+      getSuperadminAdmins(new Request("http://localhost:3000/api/v1/superadmin/admins")),
+      postSuperadminAdmins(
+        new Request("http://localhost:3000/api/v1/superadmin/admins", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        }),
+      ),
+      getSuperadminOverview(new Request("http://localhost:3000/api/v1/superadmin/overview")),
     ]);
 
     for (const res of protectedResponses) {
@@ -64,5 +79,47 @@ describe("Phase 5 Security & Fail-Closed Audit Tests", () => {
       }),
     );
     expect(shortSecret.status).toBe(401);
+  });
+
+  it("enforces strict branch isolation for branch admin and global access for superadmin", () => {
+    const branchA = "550e8400-e29b-41d4-a716-446655440001";
+    const branchB = "550e8400-e29b-41d4-a716-446655440002";
+
+    const branchAdminCtx: AuthContext = {
+      userId: "user-admin-a",
+      profile: {
+        id: "user-admin-a",
+        email: "admin.a@vdcd.vn",
+        role: "admin",
+        is_active: true,
+        must_change_password: false,
+      },
+      employee: null,
+      managerScopes: [],
+      adminBranchIds: [branchA],
+    };
+
+    const superadminCtx: AuthContext = {
+      userId: "user-superadmin",
+      profile: {
+        id: "user-superadmin",
+        email: "superadmin@vdcd.vn",
+        role: "superadmin",
+        is_active: true,
+        must_change_password: false,
+      },
+      employee: null,
+      managerScopes: [],
+      adminBranchIds: [],
+    };
+
+    expect(requireBranchAccess(branchAdminCtx, branchA)).toBe(branchA);
+    expect(() => requireBranchAccess(branchAdminCtx, branchB)).toThrowError(ApiError);
+    expect(() => requireBranchAccess(branchAdminCtx, null)).toThrowError(ApiError);
+    expect(resolveBranchScopeForWrite(branchAdminCtx)).toBe(branchA);
+
+    expect(requireBranchAccess(superadminCtx, branchB)).toBe(branchB);
+    expect(resolveBranchScopeForWrite(superadminCtx, branchB)).toBe(branchB);
+    expect(resolveBranchScopeForWrite(superadminCtx, null)).toBeNull();
   });
 });

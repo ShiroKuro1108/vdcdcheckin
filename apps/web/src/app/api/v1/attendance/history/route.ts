@@ -32,6 +32,27 @@ export async function GET(request: Request) {
         throw new ApiError(403, "FORBIDDEN", "Không có quyền xem chấm công của nhân viên khác.");
       }
       allowedEmployeeIds = [ctx.employee.id];
+    } else if (ctx.profile.role === "admin") {
+      if (ctx.adminBranchIds.length === 0) {
+        return NextResponse.json({ ok: true, items: [], total: 0, page, pageSize });
+      }
+      if (branchId && !ctx.adminBranchIds.includes(branchId)) {
+        throw new ApiError(403, "BRANCH_FORBIDDEN", "Bạn không được xem dữ liệu của chi nhánh khác.");
+      }
+      const { data: branchEmps } = await admin
+        .from("employees")
+        .select("id")
+        .in("primary_branch_id", ctx.adminBranchIds);
+      const branchEmpSet = new Set((branchEmps ?? []).map((e) => e.id as string));
+
+      if (requestedEmployeeId) {
+        if (!branchEmpSet.has(requestedEmployeeId)) {
+          throw new ApiError(403, "BRANCH_FORBIDDEN", "Nhân sự thuộc chi nhánh khác.");
+        }
+        allowedEmployeeIds = [requestedEmployeeId];
+      } else {
+        allowedEmployeeIds = Array.from(branchEmpSet);
+      }
     } else if (ctx.profile.role === "manager") {
       if (requestedEmployeeId) {
         const allowed = await canManageEmployee(ctx, requestedEmployeeId);

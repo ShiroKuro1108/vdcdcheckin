@@ -33,7 +33,7 @@ export default function MobileLoginPage() {
       const data = (await response.json()) as {
         ok?: boolean;
         error?: string;
-        user?: { mustChangePassword?: boolean };
+        user?: { role?: string; mustChangePassword?: boolean };
       };
 
       if (!response.ok || !data.ok) {
@@ -43,6 +43,10 @@ export default function MobileLoginPage() {
 
       if (data.user?.mustChangePassword) {
         router.replace("/m/change-password");
+      } else if (data.user?.role === "superadmin") {
+        router.replace("/superadmin");
+      } else if (data.user?.role === "admin") {
+        router.replace("/admin");
       } else {
         router.replace("/m");
       }

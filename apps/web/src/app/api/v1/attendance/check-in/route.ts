@@ -135,7 +135,7 @@ export async function POST(request: Request) {
         .select("*")
         .eq("is_active", true);
 
-      if (ctx.profile.role !== "admin") {
+      if (ctx.profile.role !== "superadmin") {
         const { data: allowedRows } = await admin
           .from("employee_allowed_branches")
           .select("branch_id")

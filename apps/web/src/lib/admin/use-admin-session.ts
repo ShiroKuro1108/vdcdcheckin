@@ -4,10 +4,18 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { EmployeeSummary, UserProfile } from "@chamcong/shared";
 
+export interface BranchBadge {
+  id: string;
+  code: string;
+  name: string;
+}
+
 export interface AdminSessionState {
   loading: boolean;
   profile: UserProfile | null;
   employee: EmployeeSummary | null;
+  adminBranchIds: string[];
+  adminBranches: BranchBadge[];
   forbidden: boolean;
   error: string | null;
 }
@@ -18,6 +26,8 @@ export function useAdminSession(): AdminSessionState {
     loading: true,
     profile: null,
     employee: null,
+    adminBranchIds: [],
+    adminBranches: [],
     forbidden: false,
     error: null,
   });
@@ -39,6 +49,8 @@ export function useAdminSession(): AdminSessionState {
           error?: string;
           profile?: UserProfile;
           employee?: EmployeeSummary | null;
+          adminBranchIds?: string[];
+          adminBranches?: BranchBadge[];
         };
 
         if (data.code === "MUST_CHANGE_PASSWORD" || data.profile?.must_change_password) {
@@ -52,6 +64,8 @@ export function useAdminSession(): AdminSessionState {
               loading: false,
               profile: null,
               employee: null,
+              adminBranchIds: [],
+              adminBranches: [],
               forbidden: false,
               error: data.error || "Không thể xác thực phiên quản trị.",
             });
@@ -65,6 +79,8 @@ export function useAdminSession(): AdminSessionState {
               loading: false,
               profile: data.profile,
               employee: data.employee ?? null,
+              adminBranchIds: [],
+              adminBranches: [],
               forbidden: true,
               error: null,
             });
@@ -77,6 +93,8 @@ export function useAdminSession(): AdminSessionState {
             loading: false,
             profile: data.profile,
             employee: data.employee ?? null,
+            adminBranchIds: data.adminBranchIds ?? [],
+            adminBranches: data.adminBranches ?? [],
             forbidden: false,
             error: null,
           });
@@ -87,6 +105,8 @@ export function useAdminSession(): AdminSessionState {
             loading: false,
             profile: null,
             employee: null,
+            adminBranchIds: [],
+            adminBranches: [],
             forbidden: false,
             error: "Lỗi kết nối mạng.",
           });

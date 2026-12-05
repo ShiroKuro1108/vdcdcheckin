@@ -2,8 +2,11 @@ export const DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh" as const;
 export const DEFAULT_CURRENCY = "VND" as const;
 export const DEFAULT_LOCALE = "vi-VN" as const;
 
-export const USER_ROLES = ["admin", "manager", "employee"] as const;
+export const USER_ROLES = ["superadmin", "admin", "manager", "employee"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
+
+export const BRANCH_ASSIGNABLE_ROLES = ["manager", "employee"] as const;
+export type BranchAssignableRole = (typeof BRANCH_ASSIGNABLE_ROLES)[number];
 
 export const CHECK_IN_MODES = ["branch", "field", "wfh"] as const;
 export type CheckInMode = (typeof CHECK_IN_MODES)[number];

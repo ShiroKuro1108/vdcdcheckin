@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, ShieldCheck, Smartphone } from "lucide-react";
+import { Building2, Crown, ShieldCheck, Smartphone } from "lucide-react";
 import { VdcdLogo } from "@/components/vdcd-logo";
 import { getServerEnv } from "@/lib/env";
 
@@ -44,7 +44,7 @@ export default function HomePage() {
           Mobile Web PWA &amp; Web Quản trị.
         </p>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <div className="mt-8 grid gap-4 sm:grid-cols-3">
           <Link
             href="/m"
             className="group rounded-xl border border-slate-200 bg-slate-50/70 p-5 transition hover:border-[#E11D2E] hover:bg-red-50/30"
@@ -76,14 +76,35 @@ export default function HomePage() {
               </div>
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  Cổng Web Quản trị (Admin / HR)
+                  Cổng Quản trị Chi nhánh (Admin)
                 </h2>
                 <p className="text-xs font-medium text-slate-500">Đường dẫn /admin</p>
               </div>
             </div>
             <p className="mt-3 text-sm text-slate-600">
-              Giám sát chi nhánh &amp; hiện trường thời gian thực, kiểm tra ảnh đóng dấu
-              GPS, duyệt đơn phép, chốt lương và xem nhật ký kiểm toán.
+              Giám sát nhân sự, đi muộn, đối soát ảnh GPS, duyệt phép và chốt lương độc lập
+              trong phạm vi chi nhánh được phân công.
+            </p>
+          </Link>
+
+          <Link
+            href="/superadmin"
+            className="group rounded-xl border border-slate-200 bg-slate-50/70 p-5 transition hover:border-[#E11D2E] hover:bg-slate-100/70"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-950 text-white shadow-xs">
+                <Crown className="h-5 w-5 text-[#E11D2E]" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Cổng Superadmin Hệ thống
+                </h2>
+                <p className="text-xs font-medium text-slate-500">Đường dẫn /superadmin</p>
+              </div>
+            </div>
+            <p className="mt-3 text-sm text-slate-600">
+              Tạo &amp; cấp tài khoản Admin cho từng chi nhánh/doanh nghiệp, quản lý danh mục
+              chung và xem nhật ký bảo trì hệ thống.
             </p>
           </Link>
         </div>

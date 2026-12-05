@@ -9,6 +9,7 @@ import type {
   UserRole,
 } from "@chamcong/shared";
 import { Pencil, Trash2, UserPlus } from "lucide-react";
+import { useAdminSession } from "@/lib/admin/use-admin-session";
 
 interface EmployeeRow {
   id: string;
@@ -37,6 +38,8 @@ interface EmployeeRow {
 }
 
 export default function AdminEmployeesPage() {
+  const session = useAdminSession();
+  const isSuperadmin = session.profile?.role === "superadmin";
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -418,24 +421,30 @@ export default function AdminEmployeesPage() {
                       </button>
                     </td>
                     <td className="px-3 py-2.5 text-right">
-                      <div className="inline-flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(emp)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                          <Pencil className="h-3 w-3" aria-hidden="true" />
-                          Sửa
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteEmployee(emp)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 font-semibold text-[#E11D2E] hover:bg-red-50"
-                        >
-                          <Trash2 className="h-3 w-3" aria-hidden="true" />
-                          Xóa
-                        </button>
-                      </div>
+                      {emp.user_profiles?.role === "admin" && !isSuperadmin ? (
+                        <span className="text-[11px] font-medium text-slate-400">
+                          Do Superadmin quản lý
+                        </span>
+                      ) : (
+                        <div className="inline-flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(emp)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                            Sửa
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteEmployee(emp)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 font-semibold text-[#E11D2E] hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            Xóa
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -521,7 +530,6 @@ export default function AdminEmployeesPage() {
               >
                 <option value="employee">Nhân viên (Employee)</option>
                 <option value="manager">Quản lý Chi nhánh / Bộ phận</option>
-                <option value="admin">Quản trị viên (Admin)</option>
               </select>
             </div>
           </div>
@@ -709,7 +717,9 @@ export default function AdminEmployeesPage() {
                 >
                   <option value="employee">Nhân viên</option>
                   <option value="manager">Quản lý</option>
-                  <option value="admin">Admin</option>
+                  {isSuperadmin && editing.role === "admin" && (
+                    <option value="admin">Admin</option>
+                  )}
                 </select>
               </div>
             </div>

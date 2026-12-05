@@ -43,6 +43,17 @@ const supabase = createClient(new URL(SUPABASE_URL).origin, SERVICE_ROLE_KEY, {
 
 const DEMO_USERS = [
   {
+    email: "superadmin@vdcd.vn",
+    role: "superadmin",
+    employeeCode: "VDCD-000",
+    fullName: "Superadmin Hệ thống VDCD",
+    deptCode: "HCNS",
+    canField: true,
+    canWfh: true,
+    baseSalary: 0,
+    fixedAllowance: 0,
+  },
+  {
     email: "admin@vdcd.vn",
     role: "admin",
     employeeCode: "VDCD-001",
@@ -164,6 +175,15 @@ async function main() {
       throw new Error(`Lỗi upsert employee ${spec.employeeCode}: ${empErr?.message}`);
     }
 
+    if (spec.role === "admin") {
+      await supabase
+        .from("admin_branch_scopes")
+        .upsert(
+          { user_id: authUser.id, branch_id: branch.id },
+          { onConflict: "user_id,branch_id" },
+        );
+    }
+
     if (spec.role === "manager") {
       managerEmployeeId = emp.id;
       const { data: existingScope } = await supabase
@@ -220,7 +240,7 @@ async function main() {
       .eq("employee_code", "VDCD-003");
   }
 
-  console.log("Hoàn tất khởi tạo 3 tài khoản demo VDCD Group.");
+  console.log("Hoàn tất khởi tạo 4 tài khoản demo (Superadmin + Admin + Manager + Employee).");
 }
 
 main().catch((err) => {

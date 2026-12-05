@@ -162,6 +162,7 @@ export const wfhRequestCreateSchema = z.object({
 });
 
 export const payrollPeriodCreateSchema = z.object({
+  branchId: z.string().uuid().optional(),
   periodCode: z.string().trim().min(4).max(32),
   title: z.string().trim().min(3).max(150),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -205,6 +206,7 @@ export const adminDepartmentSchema = z.object({
 });
 
 export const adminShiftSchema = z.object({
+  branchId: z.string().uuid().nullable().optional(),
   code: z.string().trim().min(2).max(40),
   name: z.string().trim().min(2).max(150),
   startTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
@@ -236,6 +238,27 @@ export const adminEmployeeCreateSchema = z.object({
   fixedAllowance: z.number().min(0).default(0),
   fieldAllowancePerDay: z.number().min(0).default(0),
   overtimeHourlyRate: z.number().min(0).default(0),
+});
+
+export const superadminCreateAdminSchema = z.object({
+  email: z.string().trim().email(),
+  temporaryPassword: z.string().min(8).max(128).optional(),
+  fullName: z.string().trim().min(2).max(150),
+  phone: z.string().trim().max(30).optional(),
+  branchIds: z.array(z.string().uuid()).min(1, "Phải chọn ít nhất 1 chi nhánh / doanh nghiệp."),
+  createEmployeeProfile: z.boolean().optional().default(false),
+  employeeCode: z.string().trim().min(2).max(40).optional(),
+  departmentId: z.string().uuid().optional(),
+  defaultShiftId: z.string().uuid().optional(),
+  jobTitle: z.string().trim().max(120).optional(),
+});
+
+export const superadminUpdateAdminSchema = z.object({
+  userId: z.string().uuid(),
+  branchIds: z.array(z.string().uuid()).min(1).optional(),
+  isActive: z.boolean().optional(),
+  resetPassword: z.string().min(8).max(128).optional(),
+  generateNewTempPassword: z.boolean().optional(),
 });
 
 export type CheckInRequest = z.infer<typeof checkInRequestSchema>;

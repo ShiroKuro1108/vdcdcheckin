@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PayrollPeriod } from "@chamcong/shared";
+import type { Branch, PayrollPeriod } from "@chamcong/shared";
 import {
   CheckCircle2,
   Download,
@@ -41,6 +41,8 @@ function formatVnd(v: number) {
 
 export default function AdminPayrollPage() {
   const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchId, setBranchId] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [selectedPeriod, setSelectedPeriod] = useState<PayrollPeriod | null>(null);
   const [items, setItems] = useState<AdminPayrollItem[]>([]);
@@ -85,12 +87,22 @@ export default function AdminPayrollPage() {
   useEffect(() => {
     let active = true;
     async function init() {
-      const res = await fetch("/api/v1/payroll/periods");
-      if (!res.ok || !active) return;
-      const json = (await res.json()) as { items?: PayrollPeriod[] };
-      const list = json.items ?? [];
-      setPeriods(list);
-      if (list[0]) setSelectedId(list[0].id);
+      const [pRes, bRes] = await Promise.all([
+        fetch("/api/v1/payroll/periods"),
+        fetch("/api/v1/admin/branches"),
+      ]);
+      if (!active) return;
+      if (pRes.ok) {
+        const json = (await pRes.json()) as { items?: PayrollPeriod[] };
+        const list = json.items ?? [];
+        setPeriods(list);
+        if (list[0]) setSelectedId(list[0].id);
+      }
+      if (bRes.ok) {
+        const bList = ((await bRes.json()) as { items?: Branch[] }).items ?? [];
+        setBranches(bList);
+        if (bList[0]) setBranchId(bList[0].id);
+      }
     }
     void init();
     return () => {
@@ -128,7 +140,13 @@ export default function AdminPayrollPage() {
     const res = await fetch("/api/v1/payroll/periods", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ periodCode, title, startDate, endDate }),
+      body: JSON.stringify({
+        branchId: branchId || undefined,
+        periodCode,
+        title,
+        startDate,
+        endDate,
+      }),
     });
     const json = (await res.json()) as {
       ok?: boolean;
@@ -195,6 +213,7 @@ export default function AdminPayrollPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        branchId: selectedPeriod.branch_id ?? undefined,
         periodCode: selectedPeriod.period_code,
         title: selectedPeriod.title,
         startDate: selectedPeriod.start_date,
@@ -255,8 +274,20 @@ export default function AdminPayrollPage() {
       {/* Khởi tạo kỳ lương */}
       <form
         onSubmit={handleGenerate}
-        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-5"
+        className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-6"
       >
+        <select
+          aria-label="Chi nhánh tính lương"
+          value={branchId}
+          onChange={(e) => setBranchId(e.target.value)}
+          className="min-h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
+        >
+          {branches.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.code} · {b.name}
+            </option>
+          ))}
+        </select>
         <input
           required
           value={periodCode}
@@ -306,6 +337,7 @@ export default function AdminPayrollPage() {
             >
               {periods.map((p) => (
                 <option key={p.id} value={p.id}>
+                  {p.branches?.code ? `[${p.branches.code}] ` : ""}
                   {p.title} ({p.period_code}) · [{p.status}]
                 </option>
               ))}

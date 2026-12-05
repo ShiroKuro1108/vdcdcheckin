@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarCheck2,
   ClipboardList,
+  Crown,
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
@@ -95,12 +96,25 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="border-b border-slate-200 px-5 py-4">
           <VdcdLogo compact />
           <p className="mt-2 text-xs font-semibold text-slate-700">
-            Trung tâm Đổi mới Sáng tạo Gia Lai
+            {session.profile?.role === "superadmin"
+              ? "Chế độ Superadmin · Toàn hệ thống"
+              : session.adminBranches.length > 0
+                ? `Chi nhánh: ${session.adminBranches.map((b) => b.name).join(", ")}`
+                : "Trung tâm Đổi mới Sáng tạo Gia Lai"}
           </p>
           <div className="mt-2 h-0.5 w-12 rounded-full bg-[#E11D2E]" />
         </div>
 
         <nav aria-label="Điều hướng quản trị" className="flex-1 space-y-1 p-3">
+          {session.profile?.role === "superadmin" && (
+            <Link
+              href="/superadmin"
+              className="mb-2 flex items-center gap-2.5 rounded-xl bg-slate-900 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+            >
+              <Crown className="h-4 w-4 shrink-0 text-[#E11D2E]" aria-hidden="true" />
+              <span>← Cổng Superadmin</span>
+            </Link>
+          )}
           {visibleNav.map((item) => {
             const Icon = item.icon;
             const active =
@@ -157,10 +171,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-base font-bold text-slate-900">
-                Cổng Hành chính – Nhân sự VDCD Group
+                {session.profile?.role === "admin" && session.adminBranches.length > 0
+                  ? `Quản trị Chi nhánh: ${session.adminBranches.map((b) => `${b.code} · ${b.name}`).join(" / ")}`
+                  : "Cổng Hành chính – Nhân sự Đa Chi nhánh"}
               </h1>
               <p className="text-xs text-slate-500">
-                Múi giờ chuẩn: Asia/Ho_Chi_Minh · Tiền tệ: VND
+                {session.profile?.role === "admin"
+                  ? "Phạm vi thao tác được giới hạn trong chi nhánh được Superadmin phân công"
+                  : "Múi giờ chuẩn: Asia/Ho_Chi_Minh · Tiền tệ: VND"}
               </p>
             </div>
             <div className="flex items-center gap-2 lg:hidden">

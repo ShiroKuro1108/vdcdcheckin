@@ -9,15 +9,19 @@ import type {
   Shift,
 } from "@chamcong/shared";
 import { Pencil, Trash2 } from "lucide-react";
+import { useAdminSession } from "@/lib/admin/use-admin-session";
 
 interface HolidayRow {
   id: string;
+  branch_id?: string | null;
   holiday_date: string;
   name: string;
   is_national: boolean;
 }
 
 export default function AdminOrganizationPage() {
+  const session = useAdminSession();
+  const isSuperadmin = session.profile?.role === "superadmin";
   const [settings, setSettings] = useState<CompanySettings | null>(null);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -43,12 +47,14 @@ export default function AdminOrganizationPage() {
   // Department create + edit
   const [dCode, setDCode] = useState("");
   const [dName, setDName] = useState("");
+  const [dBranchId, setDBranchId] = useState("");
   const editDeptRef = useRef<HTMLDialogElement>(null);
   const [editingDept, setEditingDept] = useState<Department | null>(null);
 
   // Shift create + edit
   const [sCode, setSCode] = useState("");
   const [sName, setSName] = useState("");
+  const [sBranchId, setSBranchId] = useState("");
   const [sStart, setSStart] = useState("08:00");
   const [sEnd, setSEnd] = useState("17:30");
   const editShiftRef = useRef<HTMLDialogElement>(null);
@@ -57,6 +63,7 @@ export default function AdminOrganizationPage() {
   // Holiday create form
   const [hDate, setHDate] = useState("");
   const [hName, setHName] = useState("");
+  const [hBranchId, setHBranchId] = useState("");
 
   async function reload() {
     const [sRes, bRes, dRes, shRes, hRes] = await Promise.all([
@@ -91,7 +98,14 @@ export default function AdminOrganizationPage() {
         const sj = (await sRes.json()) as { settings?: CompanySettings };
         if (sj.settings) setSettings(sj.settings);
       }
-      if (bRes.ok) setBranches(((await bRes.json()) as { items?: Branch[] }).items ?? []);
+      if (bRes.ok) {
+        const bList = ((await bRes.json()) as { items?: Branch[] }).items ?? [];
+        setBranches(bList);
+        const firstBranch = bList[0];
+        if (firstBranch) {
+          setDBranchId((prev) => prev || firstBranch.id);
+        }
+      }
       if (dRes.ok) setDepartments(((await dRes.json()) as { items?: Department[] }).items ?? []);
       if (shRes.ok) setShifts(((await shRes.json()) as { items?: Shift[] }).items ?? []);
       if (hRes.ok) setHolidays(((await hRes.json()) as { items?: HolidayRow[] }).items ?? []);
@@ -207,7 +221,11 @@ export default function AdminOrganizationPage() {
     const res = await fetch("/api/v1/admin/departments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: dCode.trim(), name: dName.trim() }),
+      body: JSON.stringify({
+        code: dCode.trim(),
+        name: dName.trim(),
+        branchId: dBranchId || branches[0]?.id || undefined,
+      }),
     });
     const j = (await res.json()) as { ok?: boolean; error?: string };
     if (res.ok && j.ok) {
@@ -261,6 +279,7 @@ export default function AdminOrganizationPage() {
       body: JSON.stringify({
         code: sCode.trim(),
         name: sName.trim(),
+        branchId: sBranchId || (isSuperadmin ? null : branches[0]?.id ?? null),
         startTime: sStart,
         endTime: sEnd,
       }),
@@ -316,7 +335,11 @@ export default function AdminOrganizationPage() {
     const res = await fetch("/api/v1/admin/holidays", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ holidayDate: hDate, name: hName.trim() }),
+      body: JSON.stringify({
+        holidayDate: hDate,
+        name: hName.trim(),
+        branchId: hBranchId || (isSuperadmin ? null : branches[0]?.id ?? null),
+      }),
     });
     const j = (await res.json()) as { ok?: boolean; error?: string };
     if (res.ok && j.ok) {
@@ -344,7 +367,9 @@ export default function AdminOrganizationPage() {
           Cơ cấu Tổ chức, Chi nhánh, Ca làm &amp; Chính sách Doanh nghiệp
         </h2>
         <p className="text-xs text-slate-500">
-          Thiết lập cho doanh nghiệp duy nhất VDCD Group (Single-Tenant)
+          {isSuperadmin
+            ? "Quản lý đa chi nhánh / doanh nghiệp và các thiết lập chung toàn hệ thống"
+            : "Quản lý chi nhánh được phân công, phòng ban, ca làm việc và lịch nghỉ của chi nhánh"}
         </p>
       </div>
 
@@ -367,7 +392,14 @@ export default function AdminOrganizationPage() {
           onSubmit={saveSettings}
           className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
         >
-          <h3 className="text-sm font-bold text-slate-900">Chính sách vận hành chung</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900">Chính sách vận hành chung</h3>
+            {!isSuperadmin && (
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                Chỉ xem · Do Superadmin cấu hình
+              </span>
+            )}
+          </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <label htmlFor="c-name" className="block text-xs font-semibold text-slate-700">
@@ -463,19 +495,33 @@ export default function AdminOrganizationPage() {
             </label>
           </div>
 
-          <button
-            type="submit"
-            className="min-h-10 rounded-xl bg-[#E11D2E] px-4 text-xs font-bold text-white hover:bg-[#be123c]"
-          >
-            Lưu chính sách
-          </button>
+          {isSuperadmin && (
+            <button
+              type="submit"
+              className="min-h-10 rounded-xl bg-[#E11D2E] px-4 text-xs font-bold text-white hover:bg-[#be123c]"
+            >
+              Lưu chính sách
+            </button>
+          )}
         </form>
       )}
 
       {/* 2. Chi nhánh */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-        <h3 className="text-sm font-bold text-slate-900">Chi nhánh &amp; Hàng rào GPS</h3>
-        <form onSubmit={createBranch} className="mt-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-900">
+            {isSuperadmin
+              ? "Chi nhánh / Doanh nghiệp & Hàng rào GPS"
+              : "Chi nhánh được phân công & Hàng rào GPS"}
+          </h3>
+          {!isSuperadmin && (
+            <span className="text-[11px] text-slate-500">
+              Chỉ Superadmin mới có quyền thêm mới hoặc xóa chi nhánh
+            </span>
+          )}
+        </div>
+        {isSuperadmin && (
+          <form onSubmit={createBranch} className="mt-3 space-y-2.5">
           <div className="grid gap-2.5 sm:grid-cols-6">
             <input
               required
@@ -538,6 +584,7 @@ export default function AdminOrganizationPage() {
             Cấp quyền chấm công tại chi nhánh này cho tất cả nhân viên đang hoạt động
           </label>
         </form>
+        )}
 
         <div className="mt-3 divide-y divide-slate-100 text-xs">
           {branches.map((b) => (
@@ -552,17 +599,19 @@ export default function AdminOrganizationPage() {
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => void toggleBranch(b)}
-                  className={`rounded-lg px-3 py-1 font-semibold ${
-                    b.is_active
-                      ? "bg-emerald-50 text-emerald-800"
-                      : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {b.is_active ? "Đang bật" : "Đang tắt"}
-                </button>
+                {isSuperadmin && (
+                  <button
+                    type="button"
+                    onClick={() => void toggleBranch(b)}
+                    className={`rounded-lg px-3 py-1 font-semibold ${
+                      b.is_active
+                        ? "bg-emerald-50 text-emerald-800"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {b.is_active ? "Đang bật" : "Đang tắt"}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -575,15 +624,17 @@ export default function AdminOrganizationPage() {
                   <Pencil className="h-3 w-3" aria-hidden="true" />
                   Sửa
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void deleteBranch(b)}
-                  aria-label={`Xóa ${b.name}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 font-semibold text-[#E11D2E] hover:bg-red-50"
-                >
-                  <Trash2 className="h-3 w-3" aria-hidden="true" />
-                  Xóa
-                </button>
+                {isSuperadmin && (
+                  <button
+                    type="button"
+                    onClick={() => void deleteBranch(b)}
+                    aria-label={`Xóa ${b.name}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 font-semibold text-[#E11D2E] hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    Xóa
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -594,24 +645,40 @@ export default function AdminOrganizationPage() {
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <h3 className="text-sm font-bold text-slate-900">Phòng ban</h3>
-          <form onSubmit={createDepartment} className="mt-3 flex gap-2">
-            <input
-              required
-              placeholder="Mã"
-              value={dCode}
-              onChange={(e) => setDCode(e.target.value)}
-              className="min-h-9 w-20 rounded-lg border border-slate-300 px-2 text-xs"
-            />
-            <input
-              required
-              placeholder="Tên phòng ban"
-              value={dName}
-              onChange={(e) => setDName(e.target.value)}
-              className="min-h-9 flex-1 rounded-lg border border-slate-300 px-2.5 text-xs"
-            />
-            <button type="submit" className="rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white">
-              Thêm
-            </button>
+          <form onSubmit={createDepartment} className="mt-3 space-y-2">
+            {(isSuperadmin || branches.length > 1) && (
+              <select
+                aria-label="Chi nhánh của phòng ban"
+                value={dBranchId}
+                onChange={(e) => setDBranchId(e.target.value)}
+                className="min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs"
+              >
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.code} · {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className="flex gap-2">
+              <input
+                required
+                placeholder="Mã"
+                value={dCode}
+                onChange={(e) => setDCode(e.target.value)}
+                className="min-h-9 w-20 rounded-lg border border-slate-300 px-2 text-xs"
+              />
+              <input
+                required
+                placeholder="Tên phòng ban"
+                value={dName}
+                onChange={(e) => setDName(e.target.value)}
+                className="min-h-9 flex-1 rounded-lg border border-slate-300 px-2.5 text-xs"
+              />
+              <button type="submit" className="rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white">
+                Thêm
+              </button>
+            </div>
           </form>
           <ul className="mt-3 space-y-1.5 text-xs text-slate-700">
             {departments.map((d) => (
@@ -649,6 +716,21 @@ export default function AdminOrganizationPage() {
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <h3 className="text-sm font-bold text-slate-900">Ca làm việc</h3>
           <form onSubmit={createShift} className="mt-3 space-y-2">
+            {(isSuperadmin || branches.length > 1) && (
+              <select
+                aria-label="Phạm vi ca làm việc"
+                value={sBranchId}
+                onChange={(e) => setSBranchId(e.target.value)}
+                className="min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs"
+              >
+                {isSuperadmin && <option value="">Áp dụng chung toàn hệ thống</option>}
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.code} · {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <div className="flex gap-2">
               <input
                 required
@@ -684,77 +766,114 @@ export default function AdminOrganizationPage() {
             </div>
           </form>
           <ul className="mt-3 space-y-1.5 text-xs text-slate-700">
-            {shifts.map((s) => (
-              <li
-                key={s.id}
-                className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
-              >
-                <span>
-                  <strong>{s.name}</strong> ({s.start_time.slice(0, 5)} – {s.end_time.slice(0, 5)})
-                </span>
-                <div className="flex shrink-0 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingShift({ ...s });
-                      editShiftRef.current?.showModal();
-                    }}
-                    className="font-semibold text-sky-700 hover:underline"
-                  >
-                    Sửa
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void deleteShift(s)}
-                    className="font-semibold text-[#E11D2E] hover:underline"
-                  >
-                    Xóa
-                  </button>
-                </div>
-              </li>
-            ))}
+            {shifts.map((s) => {
+              const canEditShift = isSuperadmin || Boolean(s.branch_id);
+              return (
+                <li
+                  key={s.id}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+                >
+                  <span>
+                    <strong>{s.name}</strong> ({s.start_time.slice(0, 5)} – {s.end_time.slice(0, 5)})
+                    {!s.branch_id && (
+                      <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                        Chung
+                      </span>
+                    )}
+                  </span>
+                  {canEditShift && (
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingShift({ ...s });
+                          editShiftRef.current?.showModal();
+                        }}
+                        className="font-semibold text-sky-700 hover:underline"
+                      >
+                        Sửa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void deleteShift(s)}
+                        className="font-semibold text-[#E11D2E] hover:underline"
+                      >
+                        Xóa
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <h3 className="text-sm font-bold text-slate-900">Lịch ngày lễ</h3>
-          <form onSubmit={createHoliday} className="mt-3 flex gap-2">
-            <input
-              type="date"
-              required
-              value={hDate}
-              onChange={(e) => setHDate(e.target.value)}
-              className="min-h-9 rounded-lg border border-slate-300 px-2 text-xs"
-            />
-            <input
-              required
-              placeholder="Tên ngày lễ"
-              value={hName}
-              onChange={(e) => setHName(e.target.value)}
-              className="min-h-9 flex-1 rounded-lg border border-slate-300 px-2 text-xs"
-            />
-            <button type="submit" className="rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white">
-              Thêm
-            </button>
+          <form onSubmit={createHoliday} className="mt-3 space-y-2">
+            {(isSuperadmin || branches.length > 1) && (
+              <select
+                aria-label="Phạm vi ngày lễ"
+                value={hBranchId}
+                onChange={(e) => setHBranchId(e.target.value)}
+                className="min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs"
+              >
+                {isSuperadmin && <option value="">Quốc gia / Toàn hệ thống</option>}
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.code} · {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <div className="flex gap-2">
+              <input
+                type="date"
+                required
+                value={hDate}
+                onChange={(e) => setHDate(e.target.value)}
+                className="min-h-9 rounded-lg border border-slate-300 px-2 text-xs"
+              />
+              <input
+                required
+                placeholder="Tên ngày lễ"
+                value={hName}
+                onChange={(e) => setHName(e.target.value)}
+                className="min-h-9 flex-1 rounded-lg border border-slate-300 px-2 text-xs"
+              />
+              <button type="submit" className="rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white">
+                Thêm
+              </button>
+            </div>
           </form>
           <ul className="mt-3 max-h-56 space-y-1.5 overflow-y-auto text-xs text-slate-700">
-            {holidays.map((h) => (
-              <li
-                key={h.id}
-                className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2"
-              >
-                <span>
-                  <strong>{h.holiday_date}</strong> · {h.name}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void deleteHoliday(h.id)}
-                  className="text-[11px] font-semibold text-[#E11D2E] hover:underline"
+            {holidays.map((h) => {
+              const canDeleteHoliday = isSuperadmin || Boolean(h.branch_id);
+              return (
+                <li
+                  key={h.id}
+                  className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2"
                 >
-                  Xóa
-                </button>
-              </li>
-            ))}
+                  <span>
+                    <strong>{h.holiday_date}</strong> · {h.name}
+                    {!h.branch_id && (
+                      <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                        Quốc gia/Chung
+                      </span>
+                    )}
+                  </span>
+                  {canDeleteHoliday && (
+                    <button
+                      type="button"
+                      onClick={() => void deleteHoliday(h.id)}
+                      className="text-[11px] font-semibold text-[#E11D2E] hover:underline"
+                    >
+                      Xóa
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       </div>

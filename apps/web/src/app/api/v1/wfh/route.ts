@@ -13,7 +13,7 @@ export async function GET(request: Request) {
 
     let query = admin
       .from("wfh_requests")
-      .select("*, employees!inner(id, employee_code, full_name)")
+      .select("*, employees!inner(id, employee_code, full_name, primary_branch_id, department_id)")
       .order("work_date", { ascending: false })
       .limit(100);
 
@@ -24,7 +24,32 @@ export async function GET(request: Request) {
     const { data, error } = await query;
     if (error) throw new ApiError(500, "WFH_QUERY_FAILED", error.message);
 
-    return NextResponse.json({ ok: true, items: data ?? [] });
+    const items = (data ?? []).filter((row) => {
+      if (ctx.profile.role === "superadmin" || ctx.profile.role === "employee") {
+        return true;
+      }
+      const emp = row.employees as {
+        id: string;
+        primary_branch_id: string;
+        department_id: string;
+      };
+      if (ctx.profile.role === "admin") {
+        return ctx.adminBranchIds.includes(emp.primary_branch_id);
+      }
+      if (ctx.profile.role === "manager" && ctx.employee) {
+        return (
+          emp.id === ctx.employee.id ||
+          ctx.managerScopes.some(
+            (s) =>
+              (s.branch_id === null || s.branch_id === emp.primary_branch_id) &&
+              (s.department_id === null || s.department_id === emp.department_id),
+          )
+        );
+      }
+      return false;
+    });
+
+    return NextResponse.json({ ok: true, items });
   } catch (err) {
     return jsonError(err);
   }

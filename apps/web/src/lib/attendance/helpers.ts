@@ -82,13 +82,24 @@ export async function getApproverUserIdsForEmployee(
 
   const userIds = new Set<string>();
 
-  const { data: admins } = await admin
-    .from("user_profiles")
-    .select("id")
-    .eq("role", "admin")
-    .eq("is_active", true);
-  for (const a of admins ?? []) {
-    userIds.add(a.id);
+  if (emp) {
+    const { data: branchScopes } = await admin
+      .from("admin_branch_scopes")
+      .select("user_id")
+      .eq("branch_id", emp.primary_branch_id);
+
+    const adminIds = (branchScopes ?? []).map((s) => s.user_id as string);
+    if (adminIds.length > 0) {
+      const { data: activeAdmins } = await admin
+        .from("user_profiles")
+        .select("id")
+        .in("id", adminIds)
+        .eq("role", "admin")
+        .eq("is_active", true);
+      for (const a of activeAdmins ?? []) {
+        userIds.add(a.id);
+      }
+    }
   }
 
   if (emp?.direct_manager_id) {

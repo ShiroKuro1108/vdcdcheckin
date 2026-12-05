@@ -3,7 +3,7 @@ import { adminEmployeeCreateSchema, USER_ROLES } from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { requireAuth, requireRole } from "@/lib/auth/context";
+import { requireAuth, requireBranchAccess, requireRole } from "@/lib/auth/context";
 import { ApiError, assertUuid, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -38,20 +38,42 @@ function generateTemporaryPassword(): string {
 export async function GET(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin", "manager"]);
+    requireRole(ctx, ["superadmin", "admin", "manager"]);
     const admin = createAdminClient();
+    const { searchParams } = new URL(request.url);
+    const branchFilter = searchParams.get("branchId");
 
-    const { data: employees, error } = await admin
+    if (ctx.profile.role === "admin" && ctx.adminBranchIds.length === 0) {
+      return NextResponse.json({ ok: true, items: [] });
+    }
+
+    let query = admin
       .from("employees")
       .select(
         "*, user_profiles(role, is_active, must_change_password), branches!employees_primary_branch_id_fkey(id, code, name), departments!employees_department_id_fkey(id, code, name), employee_allowed_branches(branch_id)",
       )
       .order("employee_code", { ascending: true });
 
+    if (branchFilter) {
+      if (ctx.profile.role === "admin" && !ctx.adminBranchIds.includes(branchFilter)) {
+        return NextResponse.json({ ok: true, items: [] });
+      }
+      query = query.eq("primary_branch_id", branchFilter);
+    } else if (ctx.profile.role === "admin") {
+      query = query.in("primary_branch_id", ctx.adminBranchIds);
+    }
+
+    const { data: employees, error } = await query;
     if (error) throw new ApiError(500, "EMPLOYEE_QUERY_FAILED", error.message);
 
     const rows = (employees ?? []).filter((emp) => {
-      if (ctx.profile.role === "admin") return true;
+      const empRole = (emp.user_profiles as { role?: string } | null)?.role;
+      if (ctx.profile.role === "superadmin") return true;
+      if (ctx.profile.role === "admin") {
+        // Admin chi nhánh không thấy tài khoản Superadmin
+        if (empRole === "superadmin") return false;
+        return ctx.adminBranchIds.includes(emp.primary_branch_id as string);
+      }
       if (emp.id === ctx.employee?.id || emp.direct_manager_id === ctx.employee?.id) {
         return true;
       }
@@ -62,8 +84,12 @@ export async function GET(request: Request) {
       );
     });
 
-    if (ctx.profile.role === "admin") {
-      const { data: comps } = await admin.from("employee_compensation").select("*");
+    if (ctx.profile.role === "superadmin" || ctx.profile.role === "admin") {
+      const empIds = rows.map((r) => r.id as string);
+      const { data: comps } =
+        empIds.length > 0
+          ? await admin.from("employee_compensation").select("*").in("employee_id", empIds)
+          : { data: [] };
       const compMap = new Map((comps ?? []).map((c) => [c.employee_id as string, c]));
       return NextResponse.json({
         ok: true,
@@ -83,9 +109,45 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const body = await parseJsonBody(request, employeeCreatePayloadSchema);
     const admin = createAdminClient();
+
+    if (body.role === "superadmin") {
+      throw new ApiError(403, "FORBIDDEN", "Không được cấp tài khoản Superadmin từ màn hình này.");
+    }
+    if (ctx.profile.role === "admin") {
+      if (body.role === "admin") {
+        throw new ApiError(
+          403,
+          "ONLY_SUPERADMIN_CAN_CREATE_ADMIN",
+          "Chỉ Superadmin mới có quyền cấp tài khoản Admin chi nhánh.",
+        );
+      }
+      requireBranchAccess(ctx, body.primaryBranchId);
+      const invalidExtra = (body.allowedBranchIds ?? []).find(
+        (bid) => !ctx.adminBranchIds.includes(bid),
+      );
+      if (invalidExtra) {
+        throw new ApiError(
+          403,
+          "BRANCH_FORBIDDEN",
+          "Không được phân công nhân sự sang chi nhánh ngoài phạm vi quản lý.",
+        );
+      }
+      const { data: deptRow } = await admin
+        .from("departments")
+        .select("branch_id")
+        .eq("id", body.departmentId)
+        .maybeSingle();
+      if (deptRow?.branch_id && !ctx.adminBranchIds.includes(deptRow.branch_id)) {
+        throw new ApiError(
+          403,
+          "BRANCH_FORBIDDEN",
+          "Phòng ban được chọn thuộc chi nhánh khác.",
+        );
+      }
+    }
 
     const tempPassword = body.temporaryPassword || generateTemporaryPassword();
 
@@ -173,9 +235,19 @@ export async function POST(request: Request) {
       pending_days: 0,
     });
 
+    if (body.role === "admin") {
+      await admin.from("admin_branch_scopes").upsert(
+        Array.from(new Set([body.primaryBranchId, ...(body.allowedBranchIds ?? [])])).map(
+          (branch_id) => ({ user_id: userId, branch_id }),
+        ),
+        { onConflict: "user_id,branch_id" },
+      );
+    }
+
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: body.primaryBranchId,
       action: "EMPLOYEE_PROVISION",
       entityType: "employees",
       entityId: employee.id,
@@ -203,18 +275,52 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const body = await parseJsonBody(request, employeePatchSchema);
     const admin = createAdminClient();
 
     const { data: current } = await admin
       .from("employees")
-      .select("*")
+      .select("*, user_profiles(role)")
       .eq("id", body.id)
       .maybeSingle();
 
     if (!current) {
       throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "Không tìm thấy nhân sự.");
+    }
+
+    const currentRole = (current.user_profiles as { role?: string } | null)?.role;
+    if (body.role === "superadmin" || (currentRole === "superadmin" && ctx.profile.role !== "superadmin")) {
+      throw new ApiError(403, "FORBIDDEN", "Không được phép chỉnh sửa tài khoản Superadmin.");
+    }
+
+    if (ctx.profile.role === "admin") {
+      requireBranchAccess(ctx, current.primary_branch_id);
+      if (currentRole === "admin") {
+        throw new ApiError(
+          403,
+          "ONLY_SUPERADMIN_MANAGES_ADMIN",
+          "Chỉ Superadmin mới được chỉnh sửa hoặc khóa tài khoản Admin.",
+        );
+      }
+      if (body.role === "admin") {
+        throw new ApiError(
+          403,
+          "ONLY_SUPERADMIN_CAN_CREATE_ADMIN",
+          "Chỉ Superadmin mới được nâng quyền lên Admin.",
+        );
+      }
+      if (body.primaryBranchId !== undefined) {
+        requireBranchAccess(ctx, body.primaryBranchId);
+      }
+      if (body.allowedBranchIds !== undefined) {
+        const invalidExtra = body.allowedBranchIds.find(
+          (bid) => !ctx.adminBranchIds.includes(bid),
+        );
+        if (invalidExtra) {
+          throw new ApiError(403, "BRANCH_FORBIDDEN", "Không được gán chi nhánh ngoài phạm vi quản lý.");
+        }
+      }
     }
 
     if (current.user_id && (body.role !== undefined || body.isActiveAccount !== undefined)) {
@@ -301,6 +407,7 @@ export async function PATCH(request: Request) {
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: body.primaryBranchId ?? (current.primary_branch_id as string),
       action: "EMPLOYEE_UPDATE",
       entityType: "employees",
       entityId: body.id,
@@ -316,19 +423,34 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const { searchParams } = new URL(request.url);
     const id = assertUuid(searchParams.get("id") || "", "Employee ID");
     const admin = createAdminClient();
 
     const { data: current } = await admin
       .from("employees")
-      .select("*")
+      .select("*, user_profiles(role)")
       .eq("id", id)
       .maybeSingle();
 
     if (!current) {
       throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "Không tìm thấy nhân sự.");
+    }
+
+    const targetRole = (current.user_profiles as { role?: string } | null)?.role;
+    if (targetRole === "superadmin") {
+      throw new ApiError(403, "FORBIDDEN", "Không được xóa tài khoản Superadmin.");
+    }
+    if (ctx.profile.role === "admin") {
+      requireBranchAccess(ctx, current.primary_branch_id);
+      if (targetRole === "admin") {
+        throw new ApiError(
+          403,
+          "ONLY_SUPERADMIN_MANAGES_ADMIN",
+          "Chỉ Superadmin mới có quyền xóa tài khoản Admin.",
+        );
+      }
     }
 
     if (current.user_id === ctx.userId) {
@@ -371,6 +493,7 @@ export async function DELETE(request: Request) {
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: current.primary_branch_id as string,
       action: "EMPLOYEE_DELETE",
       entityType: "employees",
       entityId: id,

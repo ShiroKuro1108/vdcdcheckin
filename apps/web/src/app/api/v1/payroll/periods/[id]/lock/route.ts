@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { requireAuth, requireRole } from "@/lib/auth/context";
+import { requireAuth, requireBranchAccess, requireRole } from "@/lib/auth/context";
 import { ApiError, assertUuid, jsonError } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -10,7 +10,7 @@ export async function POST(
 ) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const { id } = await context.params;
     assertUuid(id);
     const admin = createAdminClient();
@@ -22,6 +22,9 @@ export async function POST(
       .maybeSingle();
 
     if (!period) throw new ApiError(404, "PAYROLL_NOT_FOUND", "Không tìm thấy kỳ lương.");
+    if (ctx.profile.role === "admin") {
+      requireBranchAccess(ctx, period.branch_id);
+    }
     if (period.status !== "approved") {
       throw new ApiError(
         409,
@@ -46,6 +49,7 @@ export async function POST(
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: period.branch_id,
       action: "PAYROLL_PERIOD_LOCK",
       entityType: "payroll_periods",
       entityId: id,

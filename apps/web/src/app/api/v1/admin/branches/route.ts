@@ -2,7 +2,7 @@ import { adminBranchSchema } from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { requireAuth, requireRole } from "@/lib/auth/context";
+import { requireAuth, requireBranchAccess, requireRole } from "@/lib/auth/context";
 import { ApiError, assertUuid, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -16,12 +16,36 @@ const branchPatchSchema = adminBranchSchema.partial().extend({
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request);
+    const ctx = await requireAuth(request);
     const admin = createAdminClient();
-    const { data, error } = await admin
+    let query = admin
       .from("branches")
       .select("*")
       .order("code", { ascending: true });
+
+    if (ctx.profile.role === "admin") {
+      if (ctx.adminBranchIds.length === 0) {
+        return NextResponse.json({ ok: true, items: [] });
+      }
+      query = query.in("id", ctx.adminBranchIds);
+    } else if (ctx.profile.role === "employee" || ctx.profile.role === "manager") {
+      if (!ctx.employee) {
+        return NextResponse.json({ ok: true, items: [] });
+      }
+      const { data: extraRows } = await admin
+        .from("employee_allowed_branches")
+        .select("branch_id")
+        .eq("employee_id", ctx.employee.id);
+      const allowedIds = Array.from(
+        new Set([
+          ctx.employee.primary_branch_id,
+          ...(extraRows ?? []).map((r) => r.branch_id as string),
+        ]),
+      );
+      query = query.in("id", allowedIds);
+    }
+
+    const { data, error } = await query;
     if (error) throw new ApiError(500, "QUERY_FAILED", error.message);
     return NextResponse.json({ ok: true, items: data ?? [] });
   } catch (err) {
@@ -32,7 +56,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin"]);
     const body = await parseJsonBody(request, branchCreateSchema);
     const admin = createAdminClient();
 
@@ -74,6 +98,7 @@ export async function POST(request: Request) {
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: created.id,
       action: "BRANCH_CREATE",
       entityType: "branches",
       entityId: created.id,
@@ -89,8 +114,9 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const body = await parseJsonBody(request, branchPatchSchema);
+    requireBranchAccess(ctx, body.id);
     const admin = createAdminClient();
 
     const patch: Record<string, unknown> = {};
@@ -119,6 +145,7 @@ export async function PATCH(request: Request) {
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: body.id,
       action: "BRANCH_UPDATE",
       entityType: "branches",
       entityId: body.id,
@@ -134,7 +161,7 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin"]);
     const { searchParams } = new URL(request.url);
     const id = assertUuid(searchParams.get("id") || "", "Branch ID");
     const admin = createAdminClient();
@@ -176,6 +203,7 @@ export async function DELETE(request: Request) {
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: id,
       action: "BRANCH_DELETE",
       entityType: "branches",
       entityId: id,

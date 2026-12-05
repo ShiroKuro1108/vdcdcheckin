@@ -2,7 +2,7 @@ import { adminShiftSchema } from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { requireAuth, requireRole } from "@/lib/auth/context";
+import { requireAuth, requireBranchAccess, requireRole, resolveBranchScopeForWrite } from "@/lib/auth/context";
 import { ApiError, assertUuid, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -12,12 +12,24 @@ const shiftPatchSchema = adminShiftSchema.partial().extend({
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(request);
+    const ctx = await requireAuth(request);
     const admin = createAdminClient();
-    const { data, error } = await admin
+    let query = admin
       .from("shifts")
       .select("*")
       .order("code", { ascending: true });
+
+    if (ctx.profile.role === "admin") {
+      if (ctx.adminBranchIds.length > 0) {
+        query = query.or(`branch_id.is.null,branch_id.in.(${ctx.adminBranchIds.join(",")})`);
+      } else {
+        query = query.is("branch_id", null);
+      }
+    } else if ((ctx.profile.role === "employee" || ctx.profile.role === "manager") && ctx.employee) {
+      query = query.or(`branch_id.is.null,branch_id.eq.${ctx.employee.primary_branch_id}`);
+    }
+
+    const { data, error } = await query;
     if (error) throw new ApiError(500, "QUERY_FAILED", error.message);
     return NextResponse.json({ ok: true, items: data ?? [] });
   } catch (err) {
@@ -28,13 +40,15 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const body = await parseJsonBody(request, adminShiftSchema);
+    const scopedBranchId = resolveBranchScopeForWrite(ctx, body.branchId);
     const admin = createAdminClient();
 
     const { data: created, error } = await admin
       .from("shifts")
       .insert({
+        branch_id: scopedBranchId,
         code: body.code,
         name: body.name,
         start_time: body.startTime,
@@ -55,6 +69,7 @@ export async function POST(request: Request) {
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: created.branch_id,
       action: "SHIFT_CREATE",
       entityType: "shifts",
       entityId: created.id,
@@ -70,11 +85,30 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const body = await parseJsonBody(request, shiftPatchSchema);
     const admin = createAdminClient();
 
+    const { data: existingShift } = await admin
+      .from("shifts")
+      .select("id, branch_id")
+      .eq("id", body.id)
+      .maybeSingle();
+
+    if (!existingShift) {
+      throw new ApiError(404, "SHIFT_NOT_FOUND", "Không tìm thấy ca làm.");
+    }
+    if (ctx.profile.role === "admin") {
+      requireBranchAccess(ctx, existingShift.branch_id);
+      if (body.branchId !== undefined) {
+        requireBranchAccess(ctx, body.branchId);
+      }
+    }
+
     const patch: Record<string, unknown> = {};
+    if (body.branchId !== undefined && ctx.profile.role === "superadmin") {
+      patch.branch_id = body.branchId;
+    }
     if (body.code !== undefined) patch.code = body.code;
     if (body.name !== undefined) patch.name = body.name;
     if (body.startTime !== undefined) patch.start_time = body.startTime;
@@ -107,6 +141,7 @@ export async function PATCH(request: Request) {
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: updated.branch_id,
       action: "SHIFT_UPDATE",
       entityType: "shifts",
       entityId: body.id,
@@ -122,10 +157,21 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const { searchParams } = new URL(request.url);
     const id = assertUuid(searchParams.get("id") || "", "Shift ID");
     const admin = createAdminClient();
+
+    const { data: existing } = await admin
+      .from("shifts")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (!existing) throw new ApiError(404, "SHIFT_NOT_FOUND", "Không tìm thấy ca làm.");
+    if (ctx.profile.role === "admin") {
+      requireBranchAccess(ctx, existing.branch_id);
+    }
 
     const [{ count: empCount }, { count: assignCount }, { count: attCount }] =
       await Promise.all([
@@ -151,20 +197,13 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const { data: existing } = await admin
-      .from("shifts")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
-
-    if (!existing) throw new ApiError(404, "SHIFT_NOT_FOUND", "Không tìm thấy ca làm.");
-
     const { error } = await admin.from("shifts").delete().eq("id", id);
     if (error) throw new ApiError(409, "SHIFT_DELETE_FAILED", error.message);
 
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: existing.branch_id,
       action: "SHIFT_DELETE",
       entityType: "shifts",
       entityId: id,

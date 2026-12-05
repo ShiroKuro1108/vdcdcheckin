@@ -1,7 +1,7 @@
 import { payrollItemAdjustSchema } from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { requireAuth, requireRole } from "@/lib/auth/context";
+import { requireAuth, requireBranchAccess, requireRole } from "@/lib/auth/context";
 import { ApiError, assertUuid, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -11,7 +11,7 @@ export async function PATCH(
 ) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin", "admin"]);
     const { id } = await context.params;
     assertUuid(id);
     const body = await parseJsonBody(request, payrollItemAdjustSchema);
@@ -19,7 +19,7 @@ export async function PATCH(
 
     const { data: item } = await admin
       .from("payroll_items")
-      .select("*, payroll_periods!inner(id, status)")
+      .select("*, payroll_periods!inner(id, status, branch_id)")
       .eq("id", id)
       .maybeSingle();
 
@@ -27,7 +27,12 @@ export async function PATCH(
       throw new ApiError(404, "PAYROLL_ITEM_NOT_FOUND", "Không tìm thấy dòng lương.");
     }
 
-    const periodStatus = (item.payroll_periods as { status: string }).status;
+    const periodInfo = item.payroll_periods as { status: string; branch_id: string | null };
+    if (ctx.profile.role === "admin") {
+      requireBranchAccess(ctx, periodInfo.branch_id);
+    }
+
+    const periodStatus = periodInfo.status;
     if (periodStatus !== "draft") {
       throw new ApiError(
         409,
@@ -75,6 +80,7 @@ export async function PATCH(
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
+      branchId: periodInfo.branch_id,
       action: "PAYROLL_ITEM_ADJUST",
       entityType: "payroll_items",
       entityId: id,

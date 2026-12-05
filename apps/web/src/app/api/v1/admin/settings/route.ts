@@ -41,7 +41,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin"]);
+    requireRole(ctx, ["superadmin"]);
     const body = await parseJsonBody(request, patchSettingsSchema);
     const before = await getCompanySettings();
     const admin = createAdminClient();

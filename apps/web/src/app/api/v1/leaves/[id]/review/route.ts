@@ -13,7 +13,7 @@ export async function POST(
 ) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["admin", "manager"]);
+    requireRole(ctx, ["superadmin", "admin", "manager"]);
     const { id } = await context.params;
     assertUuid(id);
     const body = await parseJsonBody(request, leaveReviewSchema);
