@@ -31,7 +31,7 @@ export async function GET(
     const { data: rawItems, error } = await admin
       .from("payroll_items")
       .select(
-        "*, employees!inner(id, employee_code, full_name, primary_branch_id, department_id, branches(name), departments(name))",
+        "*, employees!inner(id, employee_code, full_name, primary_branch_id, department_id, branches!employees_primary_branch_id_fkey(name), departments!employees_department_id_fkey(name))",
       )
       .eq("payroll_period_id", id);
 

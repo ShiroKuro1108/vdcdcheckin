@@ -64,7 +64,7 @@ export async function GET(
     let query = admin
       .from("payroll_items")
       .select(
-        "*, employees!inner(id, employee_code, full_name, branches(name), departments(name))",
+        "*, employees!inner(id, employee_code, full_name, branches!employees_primary_branch_id_fkey(name), departments!employees_department_id_fkey(name))",
       )
       .eq("payroll_period_id", id);
 

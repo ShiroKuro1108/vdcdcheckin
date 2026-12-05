@@ -69,11 +69,15 @@ export default function AdminPayrollPage() {
 
   async function loadPeriodDetail(id: string) {
     const res = await fetch(`/api/v1/payroll/periods/${id}`);
-    if (!res.ok) return;
     const json = (await res.json()) as {
       period?: PayrollPeriod;
       items?: AdminPayrollItem[];
+      error?: string;
     };
+    if (!res.ok) {
+      setFeedback(json.error || "Không thể tải chi tiết kỳ lương.");
+      return;
+    }
     setSelectedPeriod(json.period ?? null);
     setItems(json.items ?? []);
   }
@@ -99,11 +103,16 @@ export default function AdminPayrollPage() {
     let active = true;
     async function fetchDetail() {
       const res = await fetch(`/api/v1/payroll/periods/${selectedId}`);
-      if (!res.ok || !active) return;
       const json = (await res.json()) as {
         period?: PayrollPeriod;
         items?: AdminPayrollItem[];
+        error?: string;
       };
+      if (!active) return;
+      if (!res.ok) {
+        setFeedback(json.error || "Không thể tải chi tiết kỳ lương.");
+        return;
+      }
       setSelectedPeriod(json.period ?? null);
       setItems(json.items ?? []);
     }
@@ -222,6 +231,9 @@ export default function AdminPayrollPage() {
     }
   }
 
+  const activePeriod =
+    selectedPeriod ?? periods.find((p) => p.id === selectedId) ?? null;
+
   return (
     <div className="space-y-6">
       <div>
@@ -299,9 +311,9 @@ export default function AdminPayrollPage() {
               ))}
             </select>
 
-            {selectedPeriod && (
+            {activePeriod && (
               <div className="flex flex-wrap gap-2 text-xs">
-                {selectedPeriod.status === "draft" && (
+                {activePeriod.status === "draft" && (
                   <>
                     <button
                       type="button"
@@ -329,7 +341,7 @@ export default function AdminPayrollPage() {
                     </button>
                   </>
                 )}
-                {selectedPeriod.status === "approved" && (
+                {activePeriod.status === "approved" && (
                   <button
                     type="button"
                     onClick={() => void handleLock()}
@@ -340,14 +352,14 @@ export default function AdminPayrollPage() {
                   </button>
                 )}
                 <a
-                  href={`/api/v1/payroll/periods/${selectedPeriod.id}/export?format=xlsx`}
+                  href={`/api/v1/payroll/periods/${activePeriod.id}/export?format=xlsx`}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 font-semibold text-slate-800 hover:bg-slate-50"
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
                   Xuất Excel
                 </a>
                 <a
-                  href={`/api/v1/payroll/periods/${selectedPeriod.id}/export?format=csv`}
+                  href={`/api/v1/payroll/periods/${activePeriod.id}/export?format=csv`}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 font-semibold text-slate-800 hover:bg-slate-50"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -397,7 +409,7 @@ export default function AdminPayrollPage() {
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <div className="inline-flex gap-2">
-                        {selectedPeriod?.status === "draft" && (
+                        {activePeriod?.status === "draft" && (
                           <button
                             type="button"
                             onClick={() => {
@@ -413,7 +425,7 @@ export default function AdminPayrollPage() {
                           </button>
                         )}
                         <a
-                          href={`/api/v1/payroll/periods/${selectedPeriod?.id}/export?format=pdf&employeeId=${item.employee_id}`}
+                          href={`/api/v1/payroll/periods/${activePeriod?.id}/export?format=pdf&employeeId=${item.employee_id}`}
                           className="font-semibold text-slate-800 hover:underline"
                         >
                           PDF
