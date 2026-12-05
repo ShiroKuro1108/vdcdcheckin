@@ -216,12 +216,23 @@ export async function POST(request: Request) {
       );
     }
 
+    const { data: branchDefaults } = await admin
+      .from("branches")
+      .select("default_field_allowance_per_day, default_overtime_hourly_rate")
+      .eq("id", body.primaryBranchId)
+      .maybeSingle<{
+        default_field_allowance_per_day: number | null;
+        default_overtime_hourly_rate: number | null;
+      }>();
+
     await admin.from("employee_compensation").insert({
       employee_id: employee.id,
       base_salary: body.baseSalary,
       fixed_allowance: body.fixedAllowance,
-      field_allowance_per_day: body.fieldAllowancePerDay,
-      overtime_hourly_rate: body.overtimeHourlyRate,
+      field_allowance_per_day:
+        body.fieldAllowancePerDay ?? Number(branchDefaults?.default_field_allowance_per_day ?? 0),
+      overtime_hourly_rate:
+        body.overtimeHourlyRate ?? Number(branchDefaults?.default_overtime_hourly_rate ?? 0),
     });
 
     const currentYear = new Date().getUTCFullYear();

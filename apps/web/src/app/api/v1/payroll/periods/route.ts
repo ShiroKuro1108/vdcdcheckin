@@ -146,7 +146,7 @@ export async function POST(request: Request) {
 
     let empQuery = admin
       .from("employees")
-      .select("id")
+      .select("id, primary_branch_id")
       .eq("employment_status", "active");
     if (scopedBranchId) {
       empQuery = empQuery.eq("primary_branch_id", scopedBranchId);
@@ -161,10 +161,13 @@ export async function POST(request: Request) {
       ? holidayQuery.or(`branch_id.is.null,branch_id.eq.${scopedBranchId}`)
       : holidayQuery.is("branch_id", null);
 
-    const [{ data: employees }, { data: compensations }, { data: attendanceRows }, { data: leaveRows }, { data: holidayRows }] =
+    const [{ data: employees }, { data: compensations }, { data: branches }, { data: attendanceRows }, { data: leaveRows }, { data: holidayRows }] =
       await Promise.all([
         empQuery,
         admin.from("employee_compensation").select("*"),
+        admin
+          .from("branches")
+          .select("id, default_field_allowance_per_day, default_overtime_hourly_rate"),
         admin
           .from("attendance_records")
           .select(
@@ -184,16 +187,25 @@ export async function POST(request: Request) {
     const compByEmp = new Map(
       (compensations ?? []).map((c) => [c.employee_id as string, c]),
     );
+    const branchById = new Map(
+      (branches ?? []).map((b) => [b.id as string, b]),
+    );
     const holidayDates = (holidayRows ?? []).map((h) => h.holiday_date as string);
 
     const itemsToInsert = (employees ?? []).map((emp) => {
       const empId = emp.id as string;
       const comp = compByEmp.get(empId);
+      const empBranch = branchById.get(emp.primary_branch_id as string);
       const prevAdj = existingAdjustments.get(empId);
       const empAttendance = (attendanceRows ?? []).filter(
         (a) => a.employee_id === empId,
       );
       const empLeaves = (leaveRows ?? []).filter((l) => l.employee_id === empId);
+
+      const compFieldRate = Number(comp?.field_allowance_per_day ?? 0);
+      const compOtRate = Number(comp?.overtime_hourly_rate ?? 0);
+      const branchFieldRate = Number(empBranch?.default_field_allowance_per_day ?? 0);
+      const branchOtRate = Number(empBranch?.default_overtime_hourly_rate ?? 0);
 
       const computed = computeEmployeePayroll({
         employeeId: empId,
@@ -206,8 +218,8 @@ export async function POST(request: Request) {
         compensation: {
           baseSalary: Number(comp?.base_salary ?? 0),
           fixedAllowance: Number(comp?.fixed_allowance ?? 0),
-          fieldAllowancePerDay: Number(comp?.field_allowance_per_day ?? 0),
-          overtimeHourlyRate: Number(comp?.overtime_hourly_rate ?? 0),
+          fieldAllowancePerDay: compFieldRate > 0 ? compFieldRate : branchFieldRate,
+          overtimeHourlyRate: compOtRate > 0 ? compOtRate : branchOtRate,
         },
         standardWorkdaysMode: settings.standard_workdays_mode,
         fixedStandardWorkdays: Number(settings.fixed_standard_workdays),

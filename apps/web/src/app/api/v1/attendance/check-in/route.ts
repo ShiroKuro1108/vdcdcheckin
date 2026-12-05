@@ -210,6 +210,7 @@ export async function POST(request: Request) {
       employee.id,
       employee.default_shift_id,
       workDate,
+      employee.primary_branch_id,
     );
     const evalIn = evaluateCheckIn({
       checkInAt,

@@ -20,13 +20,59 @@ export async function getCompanySettings(): Promise<CompanySettings> {
   return data;
 }
 
+export async function applyBranchOverridesToShift(
+  shift: Shift,
+  branchId?: string | null,
+): Promise<Shift> {
+  if (!branchId) return shift;
+  const admin = createAdminClient();
+  const { data: branch } = await admin
+    .from("branches")
+    .select("full_day_hours_threshold, half_day_hours_threshold, late_grace_minutes")
+    .eq("id", branchId)
+    .maybeSingle<{
+      full_day_hours_threshold: number | null;
+      half_day_hours_threshold: number | null;
+      late_grace_minutes: number | null;
+    }>();
+
+  if (!branch) return shift;
+
+  return {
+    ...shift,
+    full_day_hours_threshold:
+      branch.full_day_hours_threshold !== null && branch.full_day_hours_threshold !== undefined
+        ? Number(branch.full_day_hours_threshold)
+        : shift.full_day_hours_threshold,
+    half_day_hours_threshold:
+      branch.half_day_hours_threshold !== null && branch.half_day_hours_threshold !== undefined
+        ? Number(branch.half_day_hours_threshold)
+        : shift.half_day_hours_threshold,
+    late_grace_minutes:
+      branch.late_grace_minutes !== null && branch.late_grace_minutes !== undefined
+        ? Number(branch.late_grace_minutes)
+        : shift.late_grace_minutes,
+  };
+}
+
 export async function resolveShiftForEmployee(
   employeeId: string,
   defaultShiftId: string | null,
   workDate: string,
+  primaryBranchId?: string | null,
 ): Promise<Shift> {
   const admin = createAdminClient();
   const weekday = new Date(`${workDate}T00:00:00Z`).getUTCDay();
+
+  let resolvedBranchId = primaryBranchId ?? null;
+  if (!resolvedBranchId) {
+    const { data: emp } = await admin
+      .from("employees")
+      .select("primary_branch_id")
+      .eq("id", employeeId)
+      .maybeSingle<{ primary_branch_id: string }>();
+    resolvedBranchId = emp?.primary_branch_id ?? null;
+  }
 
   const { data: assignments } = await admin
     .from("employee_shift_assignments")
@@ -48,7 +94,19 @@ export async function resolveShiftForEmployee(
       .eq("id", shiftId)
       .eq("is_active", true)
       .maybeSingle<Shift>();
-    if (shift) return shift;
+    if (shift) return applyBranchOverridesToShift(shift, resolvedBranchId);
+  }
+
+  if (resolvedBranchId) {
+    const { data: branchShift } = await admin
+      .from("shifts")
+      .select("*")
+      .eq("branch_id", resolvedBranchId)
+      .eq("is_active", true)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle<Shift>();
+    if (branchShift) return applyBranchOverridesToShift(branchShift, resolvedBranchId);
   }
 
   const { data: fallbackShift } = await admin
@@ -63,7 +121,33 @@ export async function resolveShiftForEmployee(
     throw new ApiError(500, "NO_ACTIVE_SHIFT", "Chưa có ca làm việc hoạt động.");
   }
 
-  return fallbackShift;
+  return applyBranchOverridesToShift(fallbackShift, resolvedBranchId);
+}
+
+export async function resolveShiftByIdWithBranch(params: {
+  shiftId: string | null;
+  employeeId: string;
+  defaultShiftId: string | null;
+  workDate: string;
+  primaryBranchId?: string | null;
+}): Promise<Shift> {
+  if (params.shiftId) {
+    const admin = createAdminClient();
+    const { data: foundShift } = await admin
+      .from("shifts")
+      .select("*")
+      .eq("id", params.shiftId)
+      .maybeSingle<Shift>();
+    if (foundShift) {
+      return applyBranchOverridesToShift(foundShift, params.primaryBranchId);
+    }
+  }
+  return resolveShiftForEmployee(
+    params.employeeId,
+    params.defaultShiftId,
+    params.workDate,
+    params.primaryBranchId,
+  );
 }
 
 export async function getApproverUserIdsForEmployee(

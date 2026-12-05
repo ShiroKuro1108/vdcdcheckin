@@ -53,6 +53,13 @@ export default function AdminPayrollPage() {
   const [startDate, setStartDate] = useState("2026-12-01");
   const [endDate, setEndDate] = useState("2026-12-31");
 
+  // Branch rate rules quick-edit
+  const [ruleOtRate, setRuleOtRate] = useState("0");
+  const [ruleFieldRate, setRuleFieldRate] = useState("0");
+  const [ruleFullHours, setRuleFullHours] = useState("");
+  const [ruleHalfHours, setRuleHalfHours] = useState("");
+  const [savingBranchRules, setSavingBranchRules] = useState(false);
+
   const adjustRef = useRef<HTMLDialogElement>(null);
   const [adjustTarget, setAdjustTarget] = useState<AdminPayrollItem | null>(null);
   const [bonus, setBonus] = useState("0");
@@ -101,7 +108,24 @@ export default function AdminPayrollPage() {
       if (bRes.ok) {
         const bList = ((await bRes.json()) as { items?: Branch[] }).items ?? [];
         setBranches(bList);
-        if (bList[0]) setBranchId(bList[0].id);
+        const first = bList[0];
+        if (first) {
+          setBranchId(first.id);
+          setRuleOtRate(String(first.default_overtime_hourly_rate ?? 0));
+          setRuleFieldRate(String(first.default_field_allowance_per_day ?? 0));
+          setRuleFullHours(
+            first.full_day_hours_threshold !== null &&
+              first.full_day_hours_threshold !== undefined
+              ? String(first.full_day_hours_threshold)
+              : "",
+          );
+          setRuleHalfHours(
+            first.half_day_hours_threshold !== null &&
+              first.half_day_hours_threshold !== undefined
+              ? String(first.half_day_hours_threshold)
+              : "",
+          );
+        }
       }
     }
     void init();
@@ -250,6 +274,47 @@ export default function AdminPayrollPage() {
     }
   }
 
+  async function handleSaveBranchRules(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const targetBranch = branches.find((b) => b.id === branchId) ?? branches[0];
+    if (!targetBranch) return;
+    setSavingBranchRules(true);
+    setFeedback(null);
+
+    try {
+      const res = await fetch("/api/v1/admin/branches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: targetBranch.id,
+          defaultOvertimeHourlyRate: Number(ruleOtRate) || 0,
+          defaultFieldAllowancePerDay: Number(ruleFieldRate) || 0,
+          fullDayHoursThreshold: ruleFullHours.trim() ? Number(ruleFullHours) : null,
+          halfDayHoursThreshold: ruleHalfHours.trim() ? Number(ruleHalfHours) : null,
+          syncEmployeesRates: true,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        item?: Branch;
+        syncedEmployeesCount?: number;
+      };
+      if (!res.ok || !json.ok) {
+        setFeedback(json.error || "Không thể lưu định mức chi nhánh.");
+        return;
+      }
+      if (json.item) {
+        setBranches((prev) => prev.map((b) => (b.id === json.item!.id ? json.item! : b)));
+      }
+      setFeedback(
+        `Đã lưu định mức chi nhánh ${targetBranch.name} (áp dụng cho ${json.syncedEmployeesCount ?? 0} nhân sự). Bấm "Tính lại công" nếu đang mở kỳ Bản nháp.`,
+      );
+    } finally {
+      setSavingBranchRules(false);
+    }
+  }
+
   const activePeriod =
     selectedPeriod ?? periods.find((p) => p.id === selectedId) ?? null;
 
@@ -271,6 +336,94 @@ export default function AdminPayrollPage() {
         </div>
       )}
 
+      {/* Định mức lương tăng ca, phụ cấp hiện trường & số giờ 1 công theo chi nhánh */}
+      {branches.length > 0 && (
+        <form
+          onSubmit={handleSaveBranchRules}
+          className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-900">
+                Định mức Tăng ca, Phụ cấp Hiện trường &amp; Quy chuẩn 1 công của Chi nhánh
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Mỗi chi nhánh tự cấu hình đơn giá OT/giờ, phụ cấp hiện trường/ngày và số giờ đủ 1 công (VD: 8h).
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={savingBranchRules}
+              className="min-h-9 rounded-xl bg-[#E11D2E] px-3.5 text-xs font-semibold text-white hover:bg-[#be123c] disabled:opacity-50"
+            >
+              {savingBranchRules ? "Đang lưu..." : "Lưu định mức chi nhánh"}
+            </button>
+          </div>
+          <div className="grid gap-3 text-xs sm:grid-cols-4">
+            <div>
+              <label htmlFor="br-ot-rate" className="block text-[11px] font-semibold text-slate-600">
+                Đơn giá tăng ca (đ / giờ)
+              </label>
+              <input
+                id="br-ot-rate"
+                type="number"
+                min={0}
+                value={ruleOtRate}
+                onChange={(e) => setRuleOtRate(e.target.value)}
+                placeholder="VD: 50000"
+                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 px-2.5"
+              />
+            </div>
+            <div>
+              <label htmlFor="br-fa-rate" className="block text-[11px] font-semibold text-slate-600">
+                Phụ cấp hiện trường (đ / ngày)
+              </label>
+              <input
+                id="br-fa-rate"
+                type="number"
+                min={0}
+                value={ruleFieldRate}
+                onChange={(e) => setRuleFieldRate(e.target.value)}
+                placeholder="VD: 100000"
+                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 px-2.5"
+              />
+            </div>
+            <div>
+              <label htmlFor="br-full-hrs" className="block text-[11px] font-semibold text-slate-600">
+                Giờ làm tính 1 công (trống = theo ca)
+              </label>
+              <input
+                id="br-full-hrs"
+                type="number"
+                step="0.5"
+                min={0.5}
+                max={24}
+                value={ruleFullHours}
+                onChange={(e) => setRuleFullHours(e.target.value)}
+                placeholder="VD: 8"
+                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 px-2.5"
+              />
+            </div>
+            <div>
+              <label htmlFor="br-half-hrs" className="block text-[11px] font-semibold text-slate-600">
+                Giờ tính 0.5 công (trống = theo ca)
+              </label>
+              <input
+                id="br-half-hrs"
+                type="number"
+                step="0.5"
+                min={0}
+                max={24}
+                value={ruleHalfHours}
+                onChange={(e) => setRuleHalfHours(e.target.value)}
+                placeholder="VD: 4"
+                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 px-2.5"
+              />
+            </div>
+          </div>
+        </form>
+      )}
+
       {/* Khởi tạo kỳ lương */}
       <form
         onSubmit={handleGenerate}
@@ -279,7 +432,27 @@ export default function AdminPayrollPage() {
         <select
           aria-label="Chi nhánh tính lương"
           value={branchId}
-          onChange={(e) => setBranchId(e.target.value)}
+          onChange={(e) => {
+            const nextId = e.target.value;
+            setBranchId(nextId);
+            const selected = branches.find((b) => b.id === nextId);
+            if (selected) {
+              setRuleOtRate(String(selected.default_overtime_hourly_rate ?? 0));
+              setRuleFieldRate(String(selected.default_field_allowance_per_day ?? 0));
+              setRuleFullHours(
+                selected.full_day_hours_threshold !== null &&
+                  selected.full_day_hours_threshold !== undefined
+                  ? String(selected.full_day_hours_threshold)
+                  : "",
+              );
+              setRuleHalfHours(
+                selected.half_day_hours_threshold !== null &&
+                  selected.half_day_hours_threshold !== undefined
+                  ? String(selected.half_day_hours_threshold)
+                  : "",
+              );
+            }
+          }}
           className="min-h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
         >
           {branches.map((b) => (

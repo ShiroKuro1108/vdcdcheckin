@@ -43,6 +43,7 @@ export default function AdminOrganizationPage() {
   // Branch edit modal
   const editBranchRef = useRef<HTMLDialogElement>(null);
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
+  const [syncRatesOnSave, setSyncRatesOnSave] = useState(true);
 
   // Department create + edit
   const [dCode, setDCode] = useState("");
@@ -181,12 +182,40 @@ export default function AdminOrganizationPage() {
         latitude: Number(editingBranch.latitude),
         longitude: Number(editingBranch.longitude),
         geofenceRadiusMeters: Number(editingBranch.geofence_radius_meters),
+        defaultOvertimeHourlyRate: Number(editingBranch.default_overtime_hourly_rate ?? 0),
+        defaultFieldAllowancePerDay: Number(editingBranch.default_field_allowance_per_day ?? 0),
+        fullDayHoursThreshold:
+          editingBranch.full_day_hours_threshold !== null &&
+          editingBranch.full_day_hours_threshold !== undefined
+            ? Number(editingBranch.full_day_hours_threshold)
+            : null,
+        halfDayHoursThreshold:
+          editingBranch.half_day_hours_threshold !== null &&
+          editingBranch.half_day_hours_threshold !== undefined
+            ? Number(editingBranch.half_day_hours_threshold)
+            : null,
+        lateGraceMinutes:
+          editingBranch.late_grace_minutes !== null &&
+          editingBranch.late_grace_minutes !== undefined
+            ? Number(editingBranch.late_grace_minutes)
+            : null,
+        syncEmployeesRates: syncRatesOnSave,
       }),
     });
-    const j = (await res.json()) as { ok?: boolean; error?: string };
+    const j = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      syncedEmployeesCount?: number;
+    };
     if (res.ok && j.ok) {
       editBranchRef.current?.close();
-      setFeedback({ type: "ok", text: "Đã cập nhật chi nhánh." });
+      setFeedback({
+        type: "ok",
+        text:
+          syncRatesOnSave && (j.syncedEmployeesCount ?? 0) > 0
+            ? `Đã cập nhật chi nhánh & đồng bộ định mức cho ${j.syncedEmployeesCount} nhân sự.`
+            : "Đã cập nhật chi nhánh.",
+      });
       await reload();
     } else {
       setFeedback({ type: "err", text: j.error || "Không thể cập nhật chi nhánh." });
@@ -376,11 +405,10 @@ export default function AdminOrganizationPage() {
       {feedback && (
         <div
           role="status"
-          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
-            feedback.type === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-              : "border-red-200 bg-red-50 text-red-900"
-          }`}
+          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${feedback.type === "ok"
+            ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+            : "border-red-200 bg-red-50 text-red-900"
+            }`}
         >
           {feedback.text}
         </div>
@@ -522,68 +550,68 @@ export default function AdminOrganizationPage() {
         </div>
         {isSuperadmin && (
           <form onSubmit={createBranch} className="mt-3 space-y-2.5">
-          <div className="grid gap-2.5 sm:grid-cols-6">
-            <input
-              required
-              placeholder="Mã CN (VD: GL-HQ)"
-              value={bCode}
-              onChange={(e) => setBCode(e.target.value)}
-              className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
-            />
-            <input
-              required
-              placeholder="Tên chi nhánh"
-              value={bName}
-              onChange={(e) => setBName(e.target.value)}
-              className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
-            />
-            <input
-              required
-              placeholder="Địa chỉ"
-              value={bAddr}
-              onChange={(e) => setBAddr(e.target.value)}
-              className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
-            />
-            <input
-              required
-              placeholder="Vĩ độ (Lat)"
-              value={bLat}
-              onChange={(e) => setBLat(e.target.value)}
-              className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
-            />
-            <input
-              required
-              placeholder="Kinh độ (Lng)"
-              value={bLng}
-              onChange={(e) => setBLng(e.target.value)}
-              className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
-            />
-            <div className="flex gap-1.5">
+            <div className="grid gap-2.5 sm:grid-cols-6">
               <input
                 required
-                placeholder="Bán kính (m)"
-                value={bRadius}
-                onChange={(e) => setBRadius(e.target.value)}
-                className="min-h-10 w-24 rounded-lg border border-slate-300 px-2 text-xs"
+                placeholder="Mã CN (VD: GL-HQ)"
+                value={bCode}
+                onChange={(e) => setBCode(e.target.value)}
+                className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
               />
-              <button
-                type="submit"
-                className="min-h-10 flex-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"
-              >
-                Thêm
-              </button>
+              <input
+                required
+                placeholder="Tên chi nhánh"
+                value={bName}
+                onChange={(e) => setBName(e.target.value)}
+                className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
+              />
+              <input
+                required
+                placeholder="Địa chỉ"
+                value={bAddr}
+                onChange={(e) => setBAddr(e.target.value)}
+                className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
+              />
+              <input
+                required
+                placeholder="Vĩ độ (Lat)"
+                value={bLat}
+                onChange={(e) => setBLat(e.target.value)}
+                className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
+              />
+              <input
+                required
+                placeholder="Kinh độ (Lng)"
+                value={bLng}
+                onChange={(e) => setBLng(e.target.value)}
+                className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
+              />
+              <div className="flex gap-1.5">
+                <input
+                  required
+                  placeholder="Bán kính (m)"
+                  value={bRadius}
+                  onChange={(e) => setBRadius(e.target.value)}
+                  className="min-h-10 w-24 rounded-lg border border-slate-300 px-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="min-h-10 flex-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"
+                >
+                  Thêm
+                </button>
+              </div>
             </div>
-          </div>
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
-            <input
-              type="checkbox"
-              checked={bAllowAll}
-              onChange={(e) => setBAllowAll(e.target.checked)}
-              className="accent-[#E11D2E]"
-            />
-            Cấp quyền chấm công tại chi nhánh này cho tất cả nhân viên đang hoạt động
-          </label>
-        </form>
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={bAllowAll}
+                onChange={(e) => setBAllowAll(e.target.checked)}
+                className="accent-[#E11D2E]"
+              />
+              Cấp quyền chấm công tại chi nhánh này cho tất cả nhân viên đang hoạt động
+            </label>
+          </form>
         )}
 
         <div className="mt-3 divide-y divide-slate-100 text-xs">
@@ -597,17 +625,39 @@ export default function AdminOrganizationPage() {
                   {b.address} · GPS ({b.latitude}, {b.longitude}) · Bán kính{" "}
                   {b.geofence_radius_meters}m
                 </p>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-600">
+                  OT:{" "}
+                  <strong className="text-slate-900">
+                    {new Intl.NumberFormat("vi-VN").format(
+                      Number(b.default_overtime_hourly_rate ?? 0),
+                    )}{" "}
+                    đ/giờ
+                  </strong>{" "}
+                  · Phụ cấp hiện trường:{" "}
+                  <strong className="text-slate-900">
+                    {new Intl.NumberFormat("vi-VN").format(
+                      Number(b.default_field_allowance_per_day ?? 0),
+                    )}{" "}
+                    đ/ngày
+                  </strong>{" "}
+                  · Chuẩn 1 công:{" "}
+                  <strong className="text-slate-900">
+                    {b.full_day_hours_threshold ? `${b.full_day_hours_threshold}h` : "Theo ca"}
+                  </strong>
+                  {b.half_day_hours_threshold
+                    ? ` (0.5 công: ${b.half_day_hours_threshold}h)`
+                    : ""}
+                </p>
               </div>
               <div className="flex items-center gap-1.5">
                 {isSuperadmin && (
                   <button
                     type="button"
                     onClick={() => void toggleBranch(b)}
-                    className={`rounded-lg px-3 py-1 font-semibold ${
-                      b.is_active
-                        ? "bg-emerald-50 text-emerald-800"
-                        : "bg-slate-100 text-slate-600"
-                    }`}
+                    className={`rounded-lg px-3 py-1 font-semibold ${b.is_active
+                      ? "bg-emerald-50 text-emerald-800"
+                      : "bg-slate-100 text-slate-600"
+                      }`}
                   >
                     {b.is_active ? "Đang bật" : "Đang tắt"}
                   </button>
@@ -616,6 +666,7 @@ export default function AdminOrganizationPage() {
                   type="button"
                   onClick={() => {
                     setEditingBranch({ ...b });
+                    setSyncRatesOnSave(true);
                     editBranchRef.current?.showModal();
                   }}
                   aria-label={`Sửa ${b.name}`}
@@ -946,6 +997,129 @@ export default function AdminOrganizationPage() {
                 className="min-h-10 rounded-lg border border-slate-300 px-2"
               />
             </div>
+
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <p className="font-bold text-slate-900">
+                Định mức Tăng ca, Hiện trường &amp; Quy tắc 1 công riêng của Chi nhánh
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="eb-ot" className="block text-[11px] font-semibold text-slate-600">
+                    Đơn giá tăng ca (đ/giờ)
+                  </label>
+                  <input
+                    id="eb-ot"
+                    type="number"
+                    min={0}
+                    value={editingBranch.default_overtime_hourly_rate ?? 0}
+                    onChange={(e) =>
+                      setEditingBranch({
+                        ...editingBranch,
+                        default_overtime_hourly_rate: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="eb-fa" className="block text-[11px] font-semibold text-slate-600">
+                    Phụ cấp hiện trường (đ/ngày)
+                  </label>
+                  <input
+                    id="eb-fa"
+                    type="number"
+                    min={0}
+                    value={editingBranch.default_field_allowance_per_day ?? 0}
+                    onChange={(e) =>
+                      setEditingBranch({
+                        ...editingBranch,
+                        default_field_allowance_per_day: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label htmlFor="eb-full" className="block text-[11px] font-semibold text-slate-600">
+                    Giờ tính 1 công
+                  </label>
+                  <input
+                    id="eb-full"
+                    type="number"
+                    step="0.5"
+                    min={0.5}
+                    max={24}
+                    placeholder="VD: 8"
+                    value={editingBranch.full_day_hours_threshold ?? ""}
+                    onChange={(e) =>
+                      setEditingBranch({
+                        ...editingBranch,
+                        full_day_hours_threshold:
+                          e.target.value === "" ? null : Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="eb-half" className="block text-[11px] font-semibold text-slate-600">
+                    Giờ tính 0.5 công
+                  </label>
+                  <input
+                    id="eb-half"
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    max={24}
+                    placeholder="VD: 4"
+                    value={editingBranch.half_day_hours_threshold ?? ""}
+                    onChange={(e) =>
+                      setEditingBranch({
+                        ...editingBranch,
+                        half_day_hours_threshold:
+                          e.target.value === "" ? null : Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="eb-grace" className="block text-[11px] font-semibold text-slate-600">
+                    Ân hạn trễ (p)
+                  </label>
+                  <input
+                    id="eb-grace"
+                    type="number"
+                    min={0}
+                    max={180}
+                    placeholder="Theo ca"
+                    value={editingBranch.late_grace_minutes ?? ""}
+                    onChange={(e) =>
+                      setEditingBranch({
+                        ...editingBranch,
+                        late_grace_minutes:
+                          e.target.value === "" ? null : Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 pt-1 text-[11px] font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={syncRatesOnSave}
+                  onChange={(e) => setSyncRatesOnSave(e.target.checked)}
+                  className="accent-[#E11D2E]"
+                />
+                Đồng bộ đơn giá OT &amp; phụ cấp hiện trường cho toàn bộ nhân sự hiện có của chi nhánh
+              </label>
+            </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -1048,6 +1222,7 @@ export default function AdminOrganizationPage() {
                 className="min-h-10 rounded-lg border border-slate-300 px-2"
               />
             </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"

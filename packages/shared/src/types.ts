@@ -60,6 +60,11 @@ export interface Branch {
   longitude: number;
   geofence_radius_meters: number;
   timezone: string | null;
+  default_overtime_hourly_rate?: number;
+  default_field_allowance_per_day?: number;
+  full_day_hours_threshold?: number | null;
+  half_day_hours_threshold?: number | null;
+  late_grace_minutes?: number | null;
   is_active: boolean;
 }
 

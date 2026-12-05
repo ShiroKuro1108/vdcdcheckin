@@ -34,6 +34,8 @@ interface EmployeeRow {
   compensation?: {
     base_salary: number;
     fixed_allowance: number;
+    field_allowance_per_day?: number;
+    overtime_hourly_rate?: number;
   } | null;
 }
 
@@ -60,6 +62,8 @@ export default function AdminEmployeesPage() {
   const [deptId, setDeptId] = useState("");
   const [shiftId, setShiftId] = useState("");
   const [baseSalary, setBaseSalary] = useState("12000000");
+  const [createFieldAllowance, setCreateFieldAllowance] = useState("");
+  const [createOtRate, setCreateOtRate] = useState("");
   const [canField, setCanField] = useState(false);
   const [canWfh, setCanWfh] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -79,6 +83,8 @@ export default function AdminEmployeesPage() {
     employmentStatus: EmploymentStatus;
     baseSalary: string;
     fixedAllowance: string;
+    fieldAllowancePerDay: string;
+    overtimeHourlyRate: string;
     canFieldCheckIn: boolean;
     canWfhCheckIn: boolean;
   } | null>(null);
@@ -153,6 +159,10 @@ export default function AdminEmployeesPage() {
           canFieldCheckIn: canField,
           canWfhCheckIn: canWfh,
           baseSalary: Number(baseSalary) || 0,
+          fieldAllowancePerDay: createFieldAllowance.trim()
+            ? Number(createFieldAllowance)
+            : undefined,
+          overtimeHourlyRate: createOtRate.trim() ? Number(createOtRate) : undefined,
         }),
       });
       const json = (await res.json()) as {
@@ -196,6 +206,8 @@ export default function AdminEmployeesPage() {
       employmentStatus: emp.employment_status,
       baseSalary: String(emp.compensation?.base_salary ?? 0),
       fixedAllowance: String(emp.compensation?.fixed_allowance ?? 0),
+      fieldAllowancePerDay: String(emp.compensation?.field_allowance_per_day ?? 0),
+      overtimeHourlyRate: String(emp.compensation?.overtime_hourly_rate ?? 0),
       canFieldCheckIn: emp.can_field_check_in,
       canWfhCheckIn: emp.can_wfh_check_in,
     });
@@ -221,6 +233,8 @@ export default function AdminEmployeesPage() {
           employmentStatus: editing.employmentStatus,
           baseSalary: Number(editing.baseSalary) || 0,
           fixedAllowance: Number(editing.fixedAllowance) || 0,
+          fieldAllowancePerDay: Number(editing.fieldAllowancePerDay) || 0,
+          overtimeHourlyRate: Number(editing.overtimeHourlyRate) || 0,
           canFieldCheckIn: editing.canFieldCheckIn,
           canWfhCheckIn: editing.canWfhCheckIn,
         }),
@@ -616,17 +630,45 @@ export default function AdminEmployeesPage() {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="e-sal" className="block font-semibold text-slate-700">
-              Lương cơ bản (VND)
-            </label>
-            <input
-              id="e-sal"
-              type="number"
-              value={baseSalary}
-              onChange={(e) => setBaseSalary(e.target.value)}
-              className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3"
-            />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="e-sal" className="block font-semibold text-slate-700">
+                Lương cơ bản (VND)
+              </label>
+              <input
+                id="e-sal"
+                type="number"
+                value={baseSalary}
+                onChange={(e) => setBaseSalary(e.target.value)}
+                className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3"
+              />
+            </div>
+            <div>
+              <label htmlFor="e-fa" className="block font-semibold text-slate-700">
+                PC hiện trường (đ/ngày)
+              </label>
+              <input
+                id="e-fa"
+                type="number"
+                value={createFieldAllowance}
+                onChange={(e) => setCreateFieldAllowance(e.target.value)}
+                placeholder="Mặc định chi nhánh"
+                className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3"
+              />
+            </div>
+            <div>
+              <label htmlFor="e-ot" className="block font-semibold text-slate-700">
+                Đơn giá OT (đ/giờ)
+              </label>
+              <input
+                id="e-ot"
+                type="number"
+                value={createOtRate}
+                onChange={(e) => setCreateOtRate(e.target.value)}
+                placeholder="Mặc định chi nhánh"
+                className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3"
+              />
+            </div>
           </div>
 
           <div className="flex gap-4 pt-1">
@@ -840,6 +882,34 @@ export default function AdminEmployeesPage() {
                   value={editing.fixedAllowance}
                   onChange={(e) =>
                     setEditing({ ...editing, fixedAllowance: e.target.value })
+                  }
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3"
+                />
+              </div>
+              <div>
+                <label htmlFor="ed-fa" className="block font-semibold text-slate-700">
+                  Phụ cấp hiện trường (đ/ngày)
+                </label>
+                <input
+                  id="ed-fa"
+                  type="number"
+                  value={editing.fieldAllowancePerDay}
+                  onChange={(e) =>
+                    setEditing({ ...editing, fieldAllowancePerDay: e.target.value })
+                  }
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3"
+                />
+              </div>
+              <div>
+                <label htmlFor="ed-ot" className="block font-semibold text-slate-700">
+                  Đơn giá OT (đ/giờ)
+                </label>
+                <input
+                  id="ed-ot"
+                  type="number"
+                  value={editing.overtimeHourlyRate}
+                  onChange={(e) =>
+                    setEditing({ ...editing, overtimeHourlyRate: e.target.value })
                   }
                   className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3"
                 />

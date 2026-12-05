@@ -193,6 +193,11 @@ export const adminBranchSchema = z.object({
   longitude: z.number().min(-180).max(180),
   geofenceRadiusMeters: z.number().int().min(10).max(10_000).default(150),
   timezone: z.string().trim().max(64).nullable().optional(),
+  defaultOvertimeHourlyRate: z.number().min(0).max(100_000_000).default(0),
+  defaultFieldAllowancePerDay: z.number().min(0).max(100_000_000).default(0),
+  fullDayHoursThreshold: z.number().min(0.5).max(24).nullable().optional(),
+  halfDayHoursThreshold: z.number().min(0).max(24).nullable().optional(),
+  lateGraceMinutes: z.number().int().min(0).max(180).nullable().optional(),
   isActive: z.boolean().default(true),
 });
 
@@ -236,8 +241,8 @@ export const adminEmployeeCreateSchema = z.object({
   fieldAutoApprove: z.boolean().default(true),
   baseSalary: z.number().min(0).default(0),
   fixedAllowance: z.number().min(0).default(0),
-  fieldAllowancePerDay: z.number().min(0).default(0),
-  overtimeHourlyRate: z.number().min(0).default(0),
+  fieldAllowancePerDay: z.number().min(0).optional(),
+  overtimeHourlyRate: z.number().min(0).optional(),
 });
 
 export const superadminCreateAdminSchema = z.object({

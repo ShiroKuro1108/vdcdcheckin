@@ -28,7 +28,7 @@ export async function POST(
 
     const { data: adj } = await admin
       .from("attendance_adjustments")
-      .select("*, employees!inner(id, user_id, default_shift_id)")
+      .select("*, employees!inner(id, user_id, default_shift_id, primary_branch_id)")
       .eq("id", id)
       .maybeSingle();
 
@@ -71,11 +71,16 @@ export async function POST(
 
       if (rec) {
         const settings = await getCompanySettings();
-        const emp = adj.employees as { id: string; default_shift_id: string | null };
+        const emp = adj.employees as {
+          id: string;
+          default_shift_id: string | null;
+          primary_branch_id: string;
+        };
         const shift = await resolveShiftForEmployee(
           emp.id,
           emp.default_shift_id,
           rec.work_date,
+          emp.primary_branch_id,
         );
 
         const nextIn = adj.requested_check_in_at

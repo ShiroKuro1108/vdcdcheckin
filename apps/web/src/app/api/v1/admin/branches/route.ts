@@ -12,6 +12,7 @@ const branchCreateSchema = adminBranchSchema.extend({
 
 const branchPatchSchema = adminBranchSchema.partial().extend({
   id: z.string().uuid(),
+  syncEmployeesRates: z.boolean().optional().default(true),
 });
 
 export async function GET(request: Request) {
@@ -70,6 +71,11 @@ export async function POST(request: Request) {
         longitude: body.longitude,
         geofence_radius_meters: body.geofenceRadiusMeters,
         timezone: body.timezone ?? null,
+        default_overtime_hourly_rate: body.defaultOvertimeHourlyRate,
+        default_field_allowance_per_day: body.defaultFieldAllowancePerDay,
+        full_day_hours_threshold: body.fullDayHoursThreshold ?? null,
+        half_day_hours_threshold: body.halfDayHoursThreshold ?? null,
+        late_grace_minutes: body.lateGraceMinutes ?? null,
         is_active: body.isActive,
       })
       .select("*")
@@ -119,6 +125,20 @@ export async function PATCH(request: Request) {
     requireBranchAccess(ctx, body.id);
     const admin = createAdminClient();
 
+    if (
+      body.fullDayHoursThreshold !== undefined &&
+      body.halfDayHoursThreshold !== undefined &&
+      body.fullDayHoursThreshold !== null &&
+      body.halfDayHoursThreshold !== null &&
+      body.halfDayHoursThreshold > body.fullDayHoursThreshold
+    ) {
+      throw new ApiError(
+        400,
+        "INVALID_HOUR_THRESHOLDS",
+        "Số giờ tính 0.5 công không được lớn hơn số giờ tính 1 công.",
+      );
+    }
+
     const patch: Record<string, unknown> = {};
     if (body.code !== undefined) patch.code = body.code;
     if (body.name !== undefined) patch.name = body.name;
@@ -129,7 +149,24 @@ export async function PATCH(request: Request) {
       patch.geofence_radius_meters = body.geofenceRadiusMeters;
     }
     if (body.timezone !== undefined) patch.timezone = body.timezone;
-    if (body.isActive !== undefined) patch.is_active = body.isActive;
+    if (body.defaultOvertimeHourlyRate !== undefined) {
+      patch.default_overtime_hourly_rate = body.defaultOvertimeHourlyRate;
+    }
+    if (body.defaultFieldAllowancePerDay !== undefined) {
+      patch.default_field_allowance_per_day = body.defaultFieldAllowancePerDay;
+    }
+    if (body.fullDayHoursThreshold !== undefined) {
+      patch.full_day_hours_threshold = body.fullDayHoursThreshold;
+    }
+    if (body.halfDayHoursThreshold !== undefined) {
+      patch.half_day_hours_threshold = body.halfDayHoursThreshold;
+    }
+    if (body.lateGraceMinutes !== undefined) {
+      patch.late_grace_minutes = body.lateGraceMinutes;
+    }
+    if (body.isActive !== undefined && ctx.profile.role === "superadmin") {
+      patch.is_active = body.isActive;
+    }
 
     const { data: updated, error } = await admin
       .from("branches")
@@ -142,6 +179,34 @@ export async function PATCH(request: Request) {
       throw new ApiError(404, "BRANCH_UPDATE_FAILED", error?.message || "Lỗi cập nhật.");
     }
 
+    let syncedCount = 0;
+    if (
+      body.syncEmployeesRates &&
+      (body.defaultOvertimeHourlyRate !== undefined ||
+        body.defaultFieldAllowancePerDay !== undefined)
+    ) {
+      const { data: branchEmps } = await admin
+        .from("employees")
+        .select("id")
+        .eq("primary_branch_id", body.id);
+
+      const empIds = (branchEmps ?? []).map((e) => e.id as string);
+      if (empIds.length > 0) {
+        const compPatch: Record<string, unknown> = {};
+        if (body.defaultOvertimeHourlyRate !== undefined) {
+          compPatch.overtime_hourly_rate = body.defaultOvertimeHourlyRate;
+        }
+        if (body.defaultFieldAllowancePerDay !== undefined) {
+          compPatch.field_allowance_per_day = body.defaultFieldAllowancePerDay;
+        }
+        await admin
+          .from("employee_compensation")
+          .update(compPatch)
+          .in("employee_id", empIds);
+        syncedCount = empIds.length;
+      }
+    }
+
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
@@ -149,10 +214,10 @@ export async function PATCH(request: Request) {
       action: "BRANCH_UPDATE",
       entityType: "branches",
       entityId: body.id,
-      afterData: updated,
+      afterData: { ...updated, syncedEmployeesCount: syncedCount },
     });
 
-    return NextResponse.json({ ok: true, item: updated });
+    return NextResponse.json({ ok: true, item: updated, syncedEmployeesCount: syncedCount });
   } catch (err) {
     return jsonError(err);
   }

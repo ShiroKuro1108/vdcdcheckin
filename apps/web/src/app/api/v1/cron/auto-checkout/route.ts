@@ -39,7 +39,7 @@ export async function POST(request: Request) {
 
     const { data: openRecords, error } = await admin
       .from("attendance_records")
-      .select("*, employees!inner(id, user_id, full_name, default_shift_id)")
+      .select("*, employees!inner(id, user_id, full_name, default_shift_id, primary_branch_id)")
       .is("check_out_at", null)
       .lte("work_date", todayWorkDate)
       .limit(500);
@@ -57,12 +57,14 @@ export async function POST(request: Request) {
         user_id: string | null;
         full_name: string;
         default_shift_id: string | null;
+        primary_branch_id: string;
       };
 
       const shift = await resolveShiftForEmployee(
         emp.id,
         emp.default_shift_id,
         rec.work_date,
+        emp.primary_branch_id,
       );
 
       const evalOut = evaluateCheckOut({

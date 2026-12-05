@@ -1,8 +1,8 @@
-import { checkOutRequestSchema, evaluateCheckOut, type Shift } from "@chamcong/shared";
+import { checkOutRequestSchema, evaluateCheckOut } from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import {
   getCompanySettings,
-  resolveShiftForEmployee,
+  resolveShiftByIdWithBranch,
 } from "@/lib/attendance/helpers";
 import { writeAuditLog } from "@/lib/audit/logger";
 import { requireAuth, requireEmployee } from "@/lib/auth/context";
@@ -54,27 +54,13 @@ export async function POST(request: Request) {
       checkOutAddress = geo.address;
     }
 
-    let shift: Shift;
-    if (openRecord.shift_id) {
-      const { data: foundShift } = await admin
-        .from("shifts")
-        .select("*")
-        .eq("id", openRecord.shift_id)
-        .maybeSingle<Shift>();
-      shift =
-        foundShift ??
-        (await resolveShiftForEmployee(
-          employee.id,
-          employee.default_shift_id,
-          openRecord.work_date,
-        ));
-    } else {
-      shift = await resolveShiftForEmployee(
-        employee.id,
-        employee.default_shift_id,
-        openRecord.work_date,
-      );
-    }
+    const shift = await resolveShiftByIdWithBranch({
+      shiftId: openRecord.shift_id,
+      employeeId: employee.id,
+      defaultShiftId: employee.default_shift_id,
+      workDate: openRecord.work_date,
+      primaryBranchId: employee.primary_branch_id,
+    });
 
     const evalOut = evaluateCheckOut({
       checkInAt: new Date(openRecord.check_in_at),
