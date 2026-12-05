@@ -166,6 +166,7 @@ export const payrollPeriodCreateSchema = z.object({
   title: z.string().trim().min(3).max(150),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  recalculate: z.boolean().optional().default(false),
 });
 
 export const payrollItemAdjustSchema = z.object({

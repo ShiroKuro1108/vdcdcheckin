@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   Lock,
   Plus,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
 
@@ -178,6 +179,34 @@ export default function AdminPayrollPage() {
     }
   }
 
+  async function handleRecalculateDraft() {
+    if (!selectedPeriod || selectedPeriod.status !== "draft") return;
+    setFeedback(null);
+    const res = await fetch("/api/v1/payroll/periods", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        periodCode: selectedPeriod.period_code,
+        title: selectedPeriod.title,
+        startDate: selectedPeriod.start_date,
+        endDate: selectedPeriod.end_date,
+        recalculate: true,
+      }),
+    });
+    const json = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      itemCount?: number;
+    };
+    if (!res.ok || !json.ok) {
+      setFeedback(json.error || "Không thể tính lại bảng lương.");
+      return;
+    }
+    setFeedback(`Đã tính lại công & lương nháp (${json.itemCount ?? 0} nhân viên).`);
+    await loadPeriods(selectedPeriod.id);
+    await loadPeriodDetail(selectedPeriod.id);
+  }
+
   async function handleDeleteDraft() {
     if (!selectedPeriod || selectedPeriod.status !== "draft") return;
     if (!window.confirm(`Xóa kỳ lương bản nháp "${selectedPeriod.title}"?`)) return;
@@ -274,6 +303,14 @@ export default function AdminPayrollPage() {
               <div className="flex flex-wrap gap-2 text-xs">
                 {selectedPeriod.status === "draft" && (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => void handleRecalculateDraft()}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 font-bold text-slate-800 hover:bg-slate-50"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Tính lại công
+                    </button>
                     <button
                       type="button"
                       onClick={() => void handleApprove()}

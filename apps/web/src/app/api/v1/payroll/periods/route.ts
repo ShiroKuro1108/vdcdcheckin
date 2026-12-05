@@ -42,21 +42,91 @@ export async function POST(request: Request) {
       throw new ApiError(400, "INVALID_DATE_RANGE", "Ngày kết thúc phải >= ngày bắt đầu.");
     }
 
-    const { data: period, error: periodErr } = await admin
+    const periodCode = body.periodCode.trim();
+    const { data: existingPeriod } = await admin
       .from("payroll_periods")
-      .insert({
-        period_code: body.periodCode,
-        title: body.title,
-        start_date: body.startDate,
-        end_date: body.endDate,
-        status: "draft",
-        created_by: ctx.userId,
-      })
       .select("*")
-      .single();
+      .eq("period_code", periodCode)
+      .maybeSingle();
 
-    if (periodErr || !period) {
-      throw new ApiError(409, "PAYROLL_CREATE_FAILED", periodErr?.message || "Mã kỳ lương đã tồn tại.");
+    if (existingPeriod) {
+      if (existingPeriod.status !== "draft") {
+        throw new ApiError(
+          409,
+          "PAYROLL_PERIOD_EXISTS",
+          `Mã kỳ lương "${periodCode}" đã tồn tại (${existingPeriod.status}). Vui lòng chọn mã kỳ khác.`,
+        );
+      }
+      if (!body.recalculate) {
+        throw new ApiError(
+          409,
+          "PAYROLL_DRAFT_EXISTS",
+          `Kỳ lương "${periodCode}" đang ở Bản nháp. Hãy bấm "Tính lại công" ở kỳ bên dưới hoặc xóa nháp trước khi tạo lại.`,
+        );
+      }
+    }
+
+    let period = existingPeriod;
+    const existingAdjustments = new Map<
+      string,
+      { manualBonus: number; manualDeduction: number; adjustmentNote: string | null }
+    >();
+
+    if (existingPeriod && body.recalculate) {
+      const { data: prevItems } = await admin
+        .from("payroll_items")
+        .select("employee_id, manual_bonus, manual_deduction, adjustment_note")
+        .eq("payroll_period_id", existingPeriod.id);
+
+      for (const row of prevItems ?? []) {
+        existingAdjustments.set(row.employee_id as string, {
+          manualBonus: Number(row.manual_bonus ?? 0),
+          manualDeduction: Number(row.manual_deduction ?? 0),
+          adjustmentNote: (row.adjustment_note as string | null) ?? null,
+        });
+      }
+
+      const { data: updatedPeriod, error: updErr } = await admin
+        .from("payroll_periods")
+        .update({
+          title: body.title,
+          start_date: body.startDate,
+          end_date: body.endDate,
+        })
+        .eq("id", existingPeriod.id)
+        .select("*")
+        .single();
+
+      if (updErr || !updatedPeriod) {
+        throw new ApiError(500, "PAYROLL_RECALC_FAILED", updErr?.message || "Lỗi cập nhật kỳ.");
+      }
+      period = updatedPeriod;
+      await admin
+        .from("payroll_items")
+        .delete()
+        .eq("payroll_period_id", existingPeriod.id);
+    } else {
+      const { data: insertedPeriod, error: periodErr } = await admin
+        .from("payroll_periods")
+        .insert({
+          period_code: periodCode,
+          title: body.title,
+          start_date: body.startDate,
+          end_date: body.endDate,
+          status: "draft",
+          created_by: ctx.userId,
+        })
+        .select("*")
+        .single();
+
+      if (periodErr || !insertedPeriod) {
+        throw new ApiError(
+          409,
+          "PAYROLL_CREATE_FAILED",
+          `Mã kỳ lương "${periodCode}" đã tồn tại.`,
+        );
+      }
+      period = insertedPeriod;
     }
 
     const [{ data: employees }, { data: compensations }, { data: attendanceRows }, { data: leaveRows }, { data: holidayRows }] =
@@ -92,14 +162,16 @@ export async function POST(request: Request) {
     const holidayDates = (holidayRows ?? []).map((h) => h.holiday_date as string);
 
     const itemsToInsert = (employees ?? []).map((emp) => {
-      const comp = compByEmp.get(emp.id as string);
+      const empId = emp.id as string;
+      const comp = compByEmp.get(empId);
+      const prevAdj = existingAdjustments.get(empId);
       const empAttendance = (attendanceRows ?? []).filter(
-        (a) => a.employee_id === emp.id,
+        (a) => a.employee_id === empId,
       );
-      const empLeaves = (leaveRows ?? []).filter((l) => l.employee_id === emp.id);
+      const empLeaves = (leaveRows ?? []).filter((l) => l.employee_id === empId);
 
       const computed = computeEmployeePayroll({
-        employeeId: emp.id as string,
+        employeeId: empId,
         periodStart: body.startDate,
         periodEnd: body.endDate,
         attendanceRecords: empAttendance,
@@ -114,6 +186,8 @@ export async function POST(request: Request) {
         },
         standardWorkdaysMode: settings.standard_workdays_mode,
         fixedStandardWorkdays: Number(settings.fixed_standard_workdays),
+        manualBonus: prevAdj?.manualBonus ?? 0,
+        manualDeduction: prevAdj?.manualDeduction ?? 0,
       });
 
       return {
@@ -136,6 +210,7 @@ export async function POST(request: Request) {
         overtime_pay: computed.overtimePay,
         manual_bonus: computed.manualBonus,
         manual_deduction: computed.manualDeduction,
+        adjustment_note: prevAdj?.adjustmentNote ?? null,
         gross_pay: computed.grossPay,
         net_pay: computed.netPay,
         daily_breakdown: computed.dailyBreakdown,
@@ -160,11 +235,13 @@ export async function POST(request: Request) {
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
-      action: "PAYROLL_PERIOD_GENERATE",
+      action: body.recalculate
+        ? "PAYROLL_PERIOD_RECALCULATE"
+        : "PAYROLL_PERIOD_GENERATE",
       entityType: "payroll_periods",
       entityId: period.id,
       afterData: {
-        periodCode: body.periodCode,
+        periodCode,
         totalEmployees: itemsToInsert.length,
         totalNetPay,
       },
@@ -172,7 +249,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       { ok: true, period: finalPeriod ?? period, itemCount: itemsToInsert.length },
-      { status: 201 },
+      { status: body.recalculate ? 200 : 201 },
     );
   } catch (err) {
     return jsonError(err);
