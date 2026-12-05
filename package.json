@@ -9,7 +9,8 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "test": "turbo run test",
-    "seed:demo": "pnpm --filter @chamcong/web seed:demo"
+    "seed:demo": "pnpm --filter @chamcong/web seed:demo",
+    "seed:activity": "pnpm --filter @chamcong/web seed:activity"
   },
   "devDependencies": {
     "turbo": "^2.11.13",
