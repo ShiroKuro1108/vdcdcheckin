@@ -1,7 +1,7 @@
 {
-  "name": "VDCD Group · Chấm Công",
-  "short_name": "VDCD Công",
-  "description": "Hệ thống chấm công GPS, hiện trường, nghỉ phép và bảng lương - VDCD Group Gia Lai",
+  "name": "Chấm Công Doanh Nghiệp",
+  "short_name": "Chấm Công",
+  "description": "Hệ thống chấm công GPS, hiện trường, nghỉ phép và bảng lương đa chi nhánh",
   "start_url": "/m",
   "scope": "/",
   "display": "standalone",

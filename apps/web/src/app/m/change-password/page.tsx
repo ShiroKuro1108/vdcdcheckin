@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ShieldCheck } from "lucide-react";
-import { VdcdLogo } from "@/components/vdcd-logo";
 
 export default function ChangePasswordPage() {
   const router = useRouter();
@@ -42,8 +41,7 @@ export default function ChangePasswordPage() {
   return (
     <main className="flex min-h-dvh flex-col justify-center px-5 py-8">
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <VdcdLogo compact />
-        <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
           Yêu cầu bảo mật lần đầu đăng nhập
         </div>

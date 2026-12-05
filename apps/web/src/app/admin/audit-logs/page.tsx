@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { formatVietnamDateTime } from "@chamcong/shared";
+import { useAdminSession } from "@/lib/admin/use-admin-session";
 
 interface AuditRow {
   id: number;
@@ -16,12 +18,15 @@ interface AuditRow {
 }
 
 export default function AdminAuditLogsPage() {
+  const session = useAdminSession();
+  const isSuperadmin = session.profile?.role === "superadmin";
   const [items, setItems] = useState<AuditRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
   async function loadLogs(targetPage: number) {
+    if (!isSuperadmin) return;
     setLoading(true);
     try {
       const res = await fetch(`/api/v1/admin/audit-logs?page=${targetPage}&pageSize=30`);
@@ -36,6 +41,10 @@ export default function AdminAuditLogsPage() {
   }
 
   useEffect(() => {
+    if (session.loading) return;
+    if (!isSuperadmin) {
+      return;
+    }
     let active = true;
     async function init() {
       try {
@@ -53,7 +62,27 @@ export default function AdminAuditLogsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [session.loading, isSuperadmin]);
+
+  if (!session.loading && !isSuperadmin) {
+    return (
+      <div className="rounded-2xl border border-red-200 bg-white p-6 text-center shadow-xs">
+        <h2 className="text-base font-bold text-slate-900">
+          Không có quyền xem Nhật ký Hệ thống
+        </h2>
+        <p className="mt-2 text-xs text-slate-600">
+          Chức năng đọc logs hệ thống chỉ dành riêng cho tài khoản Superadmin. Admin chi
+          nhánh không được xem nhật ký kiểm toán.
+        </p>
+        <Link
+          href="/admin"
+          className="mt-4 inline-flex min-h-10 items-center rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white"
+        >
+          Quay lại Tổng quan
+        </Link>
+      </div>
+    );
+  }
 
   const totalPages = Math.max(1, Math.ceil(total / 30));
 

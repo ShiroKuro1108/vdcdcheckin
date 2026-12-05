@@ -10,11 +10,9 @@ import {
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
-  ShieldCheck,
   Smartphone,
   Users,
 } from "lucide-react";
-import { VdcdLogo } from "@/components/vdcd-logo";
 import { useAdminSession } from "@/lib/admin/use-admin-session";
 
 const ADMIN_NAV = [
@@ -24,7 +22,6 @@ const ADMIN_NAV = [
   { href: "/admin/organization", label: "Chi nhánh & Chính sách", icon: Building2 },
   { href: "/admin/employees", label: "Hồ sơ Nhân sự", icon: Users },
   { href: "/admin/payroll", label: "Bảng lương & Xuất tệp", icon: FileSpreadsheet },
-  { href: "/admin/audit-logs", label: "Nhật ký Kiểm toán", icon: ShieldCheck },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -41,7 +38,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   if (session.loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#f4f7fb] text-sm font-medium text-slate-600">
-        Đang tải cổng quản trị VDCD Group...
+        Đang tải cổng quản trị...
       </div>
     );
   }
@@ -50,8 +47,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="vdcd-tech-surface flex min-h-dvh items-center justify-center p-6">
         <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-          <VdcdLogo compact />
-          <h1 className="mt-4 text-lg font-bold text-slate-900">
+          <h1 className="text-lg font-bold text-slate-900">
             Không có quyền truy cập Quản trị
           </h1>
           <p className="mt-2 text-sm text-slate-600">
@@ -83,7 +79,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const visibleNav = ADMIN_NAV.filter((item) => {
     if (
       session.profile?.role === "manager" &&
-      (item.href === "/admin/organization" || item.href === "/admin/audit-logs")
+      item.href === "/admin/organization"
     ) {
       return false;
     }
@@ -94,13 +90,15 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh bg-[#f4f7fb]">
       <aside className="hidden w-68 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
         <div className="border-b border-slate-200 px-5 py-4">
-          <VdcdLogo compact />
-          <p className="mt-2 text-xs font-semibold text-slate-700">
+          <p className="text-sm font-extrabold tracking-tight text-slate-900">
+            Quản trị Chấm công
+          </p>
+          <p className="mt-1 text-xs font-semibold text-slate-600">
             {session.profile?.role === "superadmin"
               ? "Chế độ Superadmin · Toàn hệ thống"
               : session.adminBranches.length > 0
                 ? `Chi nhánh: ${session.adminBranches.map((b) => b.name).join(", ")}`
-                : "Trung tâm Đổi mới Sáng tạo Gia Lai"}
+                : "Cổng Quản trị Chi nhánh"}
           </p>
           <div className="mt-2 h-0.5 w-12 rounded-full bg-[#E11D2E]" />
         </div>

@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, KeyRound, Lock, Mail } from "lucide-react";
-import { VdcdLogo } from "@/components/vdcd-logo";
 
 export default function MobileLoginPage() {
   const router = useRouter();
@@ -86,12 +85,11 @@ export default function MobileLoginPage() {
     <main className="flex min-h-dvh flex-col justify-between px-5 py-8">
       <div>
         <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-6 shadow-xs">
-          <VdcdLogo showSubtitle />
-          <p className="mt-4 text-xs font-medium text-slate-500">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#E11D2E]">
             Cổng Chấm công Nội bộ · Mobile Web PWA
           </p>
           <h1 className="mt-1 text-xl font-bold text-slate-900">
-            Đăng nhập tài khoản nhân sự
+            Đăng nhập tài khoản
           </h1>
 
           <form
@@ -226,7 +224,7 @@ export default function MobileLoginPage() {
         </h2>
         <p className="mt-1 text-xs leading-5 text-slate-600">
           Nhập email công việc hoặc mã nhân viên. Yêu cầu sẽ được chuyển tới Quản trị
-          viên VDCD Group để xác minh và cấp mật khẩu tạm.
+          viên chi nhánh để xác minh và cấp mật khẩu tạm.
         </p>
 
         <form onSubmit={handleForgotSubmit} className="mt-4 space-y-3">

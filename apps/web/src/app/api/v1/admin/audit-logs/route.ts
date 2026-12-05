@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export async function GET(request: Request) {
   try {
     const ctx = await requireAuth(request);
-    requireRole(ctx, ["superadmin", "admin"]);
+    requireRole(ctx, ["superadmin"]);
 
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, Number(searchParams.get("page") || "1"));
@@ -16,10 +16,6 @@ export async function GET(request: Request) {
     const entityType = searchParams.get("entityType");
     const branchId = searchParams.get("branchId");
 
-    if (ctx.profile.role === "admin" && ctx.adminBranchIds.length === 0) {
-      return NextResponse.json({ ok: true, items: [], total: 0, page, pageSize });
-    }
-
     const admin = createAdminClient();
     let query = admin
       .from("audit_logs")
@@ -27,18 +23,7 @@ export async function GET(request: Request) {
       .order("created_at", { ascending: false })
       .range((page - 1) * pageSize, page * pageSize - 1);
 
-    if (ctx.profile.role === "admin") {
-      query = query.in("branch_id", ctx.adminBranchIds);
-      if (branchId) {
-        if (!ctx.adminBranchIds.includes(branchId)) {
-          return NextResponse.json({ ok: true, items: [], total: 0, page, pageSize });
-        }
-        query = query.eq("branch_id", branchId);
-      }
-    } else if (branchId) {
-      query = query.eq("branch_id", branchId);
-    }
-
+    if (branchId) query = query.eq("branch_id", branchId);
     if (action) query = query.eq("action", action);
     if (actorRole) query = query.eq("actor_role", actorRole);
     if (entityType) query = query.eq("entity_type", entityType);

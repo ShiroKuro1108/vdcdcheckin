@@ -329,13 +329,7 @@ drop policy if exists audit_logs_select_admin_only on public.audit_logs;
 create policy audit_logs_select_admin_only
   on public.audit_logs for select
   to authenticated
-  using (
-    (select private.is_active_superadmin())
-    or (
-      branch_id is not null
-      and (select private.can_admin_access_branch(branch_id))
-    )
-  );
+  using ((select private.is_active_superadmin()));
 
 -- ============================================================================
 -- E. CẬP NHẬT TRIGGERS (BẢO VỆ SUPERADMIN CUỐI CÙNG & KHÓA SỔ THEO CHI NHÁNH)

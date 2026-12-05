@@ -12,7 +12,6 @@ import {
   Smartphone,
   Users,
 } from "lucide-react";
-import { VdcdLogo } from "@/components/vdcd-logo";
 import { useAdminSession } from "@/lib/admin/use-admin-session";
 
 const SUPERADMIN_NAV = [
@@ -60,8 +59,7 @@ export function SuperadminShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="vdcd-tech-surface flex min-h-dvh items-center justify-center p-6">
         <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-          <VdcdLogo compact />
-          <div className="mx-auto mt-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-[#E11D2E]">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-[#E11D2E]">
             <ShieldAlert className="h-6 w-6" aria-hidden="true" />
           </div>
           <h1 className="mt-3 text-lg font-bold text-slate-900">

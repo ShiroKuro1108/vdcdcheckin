@@ -109,7 +109,7 @@ export async function captureWatermarkedPhoto(
       ? ` (±${Math.round(options.accuracyMeters)}m)`
       : "";
 
-  const headerLine = `VDCD GROUP · ${MODE_LABELS[options.mode]} · Mobile Web`;
+  const headerLine = `CHAM CONG GPS · ${MODE_LABELS[options.mode]} · Mobile Web`;
   const empLine = `${options.employeeName} (${options.employeeCode}) · ${timeText}`;
   const gpsLine = `GPS: ${options.latitude.toFixed(6)}, ${options.longitude.toFixed(6)}${accText}`;
   const addressLines = wrapCanvasText(

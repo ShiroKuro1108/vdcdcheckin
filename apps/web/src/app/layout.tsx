@@ -4,16 +4,16 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "VDCD Group · Chấm Công Doanh Nghiệp",
-    template: "%s | VDCD Group",
+    default: "Chấm Công Doanh Nghiệp · Đa Chi Nhánh",
+    template: "%s | Chấm Công Doanh Nghiệp",
   },
   description:
-    "Hệ thống chấm công GPS, hiện trường, nghỉ phép và bảng lương - Trung tâm Đổi mới Sáng tạo Gia Lai (VDCD Group)",
+    "Hệ thống chấm công GPS, hiện trường, nghỉ phép và bảng lương đa chi nhánh",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "VDCD Công",
+    title: "Chấm Công",
   },
 };
 

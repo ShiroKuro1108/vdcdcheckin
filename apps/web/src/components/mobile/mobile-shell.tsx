@@ -11,7 +11,6 @@ import {
   LogOut,
   MapPin,
 } from "lucide-react";
-import { VdcdLogo } from "@/components/vdcd-logo";
 import { enableBrowserWebPush } from "@/lib/mobile/web-push";
 
 interface NotificationItem {
@@ -127,11 +126,13 @@ export function MobileShell({
       <header className="sticky top-0 z-20 border-b border-slate-200/90 bg-white/95 px-4 py-3 backdrop-blur-xs">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <VdcdLogo compact />
-            <p className="mt-1 text-xs font-medium text-slate-600">
+            <p className="text-sm font-extrabold tracking-tight text-slate-900">
+              Chấm Công Doanh Nghiệp
+            </p>
+            <p className="mt-0.5 text-xs font-medium text-slate-600">
               {employeeName
                 ? `${employeeName}${employeeCode ? ` · ${employeeCode}` : ""}`
-                : "Gia Lai Innovation Center"}
+                : "Mobile Web Chấm công"}
             </p>
           </div>
 

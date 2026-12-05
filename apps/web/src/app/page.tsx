@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Building2, Crown, ShieldCheck, Smartphone } from "lucide-react";
-import { VdcdLogo } from "@/components/vdcd-logo";
 import { getServerEnv } from "@/lib/env";
 
 export default function HomePage() {
@@ -28,7 +27,14 @@ export default function HomePage() {
 
       <div className="relative mx-auto w-full max-w-5xl rounded-2xl border border-slate-200/80 bg-white/95 p-8 shadow-sm backdrop-blur-xs">
         <div className="flex flex-col gap-4 border-b border-slate-100 pb-6 sm:flex-row sm:items-center sm:justify-between">
-          <VdcdLogo showSubtitle />
+          <div>
+            <p className="text-lg font-extrabold tracking-tight text-slate-900">
+              Hệ thống Chấm công Đa Chi nhánh
+            </p>
+            <p className="text-xs font-medium text-slate-500">
+              Quản trị tập trung · Check-in GPS · Tính công &amp; Bảng lương
+            </p>
+          </div>
           <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">
             <ShieldCheck className="h-3.5 w-3.5 text-[#E11D2E]" aria-hidden="true" />
             Hệ thống Chấm công &amp; Lương Nội bộ
