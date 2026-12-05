@@ -1,0 +1,26 @@
+{
+  "name": "VDCD Group · Chấm Công",
+  "short_name": "VDCD Công",
+  "description": "Hệ thống chấm công GPS, hiện trường, nghỉ phép và bảng lương - VDCD Group Gia Lai",
+  "start_url": "/m",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f7fb",
+  "theme_color": "#e11d2e",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

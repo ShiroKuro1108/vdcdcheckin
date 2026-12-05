@@ -1,0 +1,128 @@
+import { NextResponse } from "next/server";
+import { canManageEmployee, requireAuth } from "@/lib/auth/context";
+import { ApiError, jsonError } from "@/lib/http/responses";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export async function GET(request: Request) {
+  try {
+    const ctx = await requireAuth(request);
+    const { searchParams } = new URL(request.url);
+    const admin = createAdminClient();
+
+    const from = searchParams.get("from");
+    const to = searchParams.get("to");
+    const requestedEmployeeId = searchParams.get("employeeId");
+    const branchId = searchParams.get("branchId");
+    const mode = searchParams.get("mode");
+    const channel = searchParams.get("channel");
+    const approvalStatus = searchParams.get("approvalStatus");
+    const page = Math.max(1, Number(searchParams.get("page") || "1"));
+    const pageSize = Math.min(100, Math.max(1, Number(searchParams.get("pageSize") || "20")));
+
+    let allowedEmployeeIds: string[] | null = null;
+
+    if (ctx.profile.role === "employee") {
+      if (!ctx.employee) {
+        return NextResponse.json({ ok: true, items: [], total: 0, page, pageSize });
+      }
+      if (requestedEmployeeId && requestedEmployeeId !== ctx.employee.id) {
+        throw new ApiError(403, "FORBIDDEN", "Không có quyền xem chấm công của nhân viên khác.");
+      }
+      allowedEmployeeIds = [ctx.employee.id];
+    } else if (ctx.profile.role === "manager") {
+      if (requestedEmployeeId) {
+        const allowed = await canManageEmployee(ctx, requestedEmployeeId);
+        if (!allowed && requestedEmployeeId !== ctx.employee?.id) {
+          throw new ApiError(403, "FORBIDDEN", "Nhân viên không thuộc phạm vi quản lý.");
+        }
+        allowedEmployeeIds = [requestedEmployeeId];
+      } else if (ctx.employee) {
+        const { data: allEmps } = await admin
+          .from("employees")
+          .select("id, primary_branch_id, department_id, direct_manager_id");
+        allowedEmployeeIds = (allEmps ?? [])
+          .filter(
+            (e) =>
+              e.id === ctx.employee?.id ||
+              e.direct_manager_id === ctx.employee?.id ||
+              ctx.managerScopes.some(
+                (s) =>
+                  (s.branch_id === null || s.branch_id === e.primary_branch_id) &&
+                  (s.department_id === null || s.department_id === e.department_id),
+              ),
+          )
+          .map((e) => e.id as string);
+      }
+    } else if (requestedEmployeeId) {
+      allowedEmployeeIds = [requestedEmployeeId];
+    }
+
+    if (allowedEmployeeIds && allowedEmployeeIds.length === 0) {
+      return NextResponse.json({ ok: true, items: [], total: 0, page, pageSize });
+    }
+
+    let query = admin
+      .from("attendance_records")
+      .select(
+        "*, employees!inner(id, employee_code, full_name, primary_branch_id, department_id)",
+        { count: "exact" },
+      )
+      .order("work_date", { ascending: false })
+      .order("check_in_at", { ascending: false })
+      .range((page - 1) * pageSize, page * pageSize - 1);
+
+    if (allowedEmployeeIds) query = query.in("employee_id", allowedEmployeeIds);
+    if (from) query = query.gte("work_date", from);
+    if (to) query = query.lte("work_date", to);
+    if (branchId) query = query.eq("branch_id", branchId);
+    if (mode) query = query.eq("check_in_mode", mode);
+    if (channel) query = query.eq("check_in_channel", channel);
+    if (approvalStatus) query = query.eq("approval_status", approvalStatus);
+
+    const { data, count, error } = await query;
+    if (error) {
+      throw new ApiError(500, "HISTORY_QUERY_FAILED", error.message);
+    }
+
+    const records = data ?? [];
+    const pathsToSign = Array.from(
+      new Set(
+        records
+          .flatMap((r) => [r.check_in_photo_path, r.check_out_photo_path])
+          .filter((p): p is string => Boolean(p)),
+      ),
+    );
+
+    const signedUrlMap = new Map<string, string>();
+    if (pathsToSign.length > 0) {
+      const { data: signedList } = await admin.storage
+        .from("attendance-photos")
+        .createSignedUrls(pathsToSign, 180);
+      for (const item of signedList ?? []) {
+        if (item.path && item.signedUrl) {
+          signedUrlMap.set(item.path, item.signedUrl);
+        }
+      }
+    }
+
+    const enriched = records.map((r) => ({
+      ...r,
+      check_in_photo_url: r.check_in_photo_path
+        ? (signedUrlMap.get(r.check_in_photo_path) ?? null)
+        : null,
+      check_out_photo_url: r.check_out_photo_path
+        ? (signedUrlMap.get(r.check_out_photo_path) ?? null)
+        : null,
+    }));
+
+    return NextResponse.json({
+      ok: true,
+      items: enriched,
+      total: count ?? enriched.length,
+      page,
+      pageSize,
+    });
+  } catch (err) {
+    return jsonError(err);
+  }
+}

@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js / Build outputs & TypeScript caches
+.next/
+out/
+dist/
+build/
+.turbo/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Supabase local runtime
+supabase/.temp/
+supabase/.branches/
+
+# Local AI agent skills / IDE configs / Workflows
+.agents/
+skills-lock.json
+.vscode/
+.idea/
+.github/workflows/
+
+# Logs & OS
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Testing & Coverage
+coverage/
+playwright-report/
+test-results/

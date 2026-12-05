@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --vdcd-red: #e11d2e;
+  --vdcd-red-dark: #be123c;
+  --vdcd-ink: #0f172a;
+  --vdcd-muted: #475569;
+  --vdcd-sky: #0284c7;
+  --vdcd-ice: #e0f2fe;
+}
+
+body {
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: #f4f7fb;
+  color: var(--vdcd-ink);
+}
+
+/* Họa tiết nền công nghệ xanh băng nhẹ theo nhận diện VDCD Group */
+.vdcd-tech-surface {
+  background-color: #f4f7fb;
+  background-image:
+    radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.14), transparent 38%),
+    radial-gradient(circle at 12% 88%, rgba(14, 165, 233, 0.16), transparent 45%),
+    linear-gradient(180deg, #ffffff 0%, #f4f8fc 100%);
+}
+
+/* Bắt buộc theo modern-web-guidance: ngăn cuộn trang nền khi mở <dialog> modal */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+
+/* Họa tiết nền công nghệ xanh băng nhẹ theo nhận diện VDCD Group */
+.vdcd-tech-surface {
+  background-color: #f4f7fb;
+  background-image:
+    radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.14), transparent 38%),
+    radial-gradient(circle at 12% 88%, rgba(14, 165, 233, 0.16), transparent 45%),
+    linear-gradient(180deg, #ffffff 0%, #f4f8fc 100%);
+}
+
+/* Bắt buộc theo modern-web-guidance: ngăn cuộn trang nền khi mở <dialog> modal */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

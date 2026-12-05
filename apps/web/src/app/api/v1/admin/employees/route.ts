@@ -1,0 +1,276 @@
+import { randomBytes } from "node:crypto";
+import { adminEmployeeCreateSchema, USER_ROLES } from "@chamcong/shared";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { writeAuditLog } from "@/lib/audit/logger";
+import { requireAuth, requireRole } from "@/lib/auth/context";
+import { ApiError, jsonError, parseJsonBody } from "@/lib/http/responses";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+const employeePatchSchema = z.object({
+  id: z.string().uuid(),
+  role: z.enum(USER_ROLES).optional(),
+  isActiveAccount: z.boolean().optional(),
+  employmentStatus: z.enum(["active", "suspended", "resigned"]).optional(),
+  primaryBranchId: z.string().uuid().optional(),
+  departmentId: z.string().uuid().optional(),
+  defaultShiftId: z.string().uuid().nullable().optional(),
+  canFieldCheckIn: z.boolean().optional(),
+  canWfhCheckIn: z.boolean().optional(),
+  fieldAutoApprove: z.boolean().optional(),
+  baseSalary: z.number().min(0).optional(),
+  fixedAllowance: z.number().min(0).optional(),
+  fieldAllowancePerDay: z.number().min(0).optional(),
+  overtimeHourlyRate: z.number().min(0).optional(),
+});
+
+function generateTemporaryPassword(): string {
+  return `Tmp@${randomBytes(6).toString("hex")}1A`;
+}
+
+export async function GET(request: Request) {
+  try {
+    const ctx = await requireAuth(request);
+    requireRole(ctx, ["admin", "manager"]);
+    const admin = createAdminClient();
+
+    const { data: employees, error } = await admin
+      .from("employees")
+      .select(
+        "*, user_profiles(role, is_active, must_change_password), branches!employees_primary_branch_id_fkey(id, code, name), departments!employees_department_id_fkey(id, code, name)",
+      )
+      .order("employee_code", { ascending: true });
+
+    if (error) throw new ApiError(500, "EMPLOYEE_QUERY_FAILED", error.message);
+
+    const rows = (employees ?? []).filter((emp) => {
+      if (ctx.profile.role === "admin") return true;
+      if (emp.id === ctx.employee?.id || emp.direct_manager_id === ctx.employee?.id) {
+        return true;
+      }
+      return ctx.managerScopes.some(
+        (s) =>
+          (s.branch_id === null || s.branch_id === emp.primary_branch_id) &&
+          (s.department_id === null || s.department_id === emp.department_id),
+      );
+    });
+
+    if (ctx.profile.role === "admin") {
+      const { data: comps } = await admin.from("employee_compensation").select("*");
+      const compMap = new Map((comps ?? []).map((c) => [c.employee_id as string, c]));
+      return NextResponse.json({
+        ok: true,
+        items: rows.map((r) => ({
+          ...r,
+          compensation: compMap.get(r.id as string) ?? null,
+        })),
+      });
+    }
+
+    return NextResponse.json({ ok: true, items: rows });
+  } catch (err) {
+    return jsonError(err);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const ctx = await requireAuth(request);
+    requireRole(ctx, ["admin"]);
+    const body = await parseJsonBody(request, adminEmployeeCreateSchema);
+    const admin = createAdminClient();
+
+    const tempPassword = body.temporaryPassword || generateTemporaryPassword();
+
+    const { data: authData, error: authErr } = await admin.auth.admin.createUser({
+      email: body.email,
+      password: tempPassword,
+      email_confirm: true,
+    });
+
+    if (authErr || !authData.user) {
+      throw new ApiError(
+        409,
+        "AUTH_CREATE_FAILED",
+        authErr?.message || "Không thể tạo tài khoản Auth (email có thể đã tồn tại).",
+      );
+    }
+
+    const userId = authData.user.id;
+
+    const { error: profileErr } = await admin.from("user_profiles").insert({
+      id: userId,
+      email: body.email.toLowerCase(),
+      role: body.role,
+      is_active: true,
+      must_change_password: true,
+    });
+
+    if (profileErr) {
+      await admin.auth.admin.deleteUser(userId);
+      throw new ApiError(409, "PROFILE_CREATE_FAILED", profileErr.message);
+    }
+
+    const { data: employee, error: empErr } = await admin
+      .from("employees")
+      .insert({
+        user_id: userId,
+        employee_code: body.employeeCode,
+        full_name: body.fullName,
+        phone: body.phone ?? null,
+        work_email: body.email.toLowerCase(),
+        primary_branch_id: body.primaryBranchId,
+        department_id: body.departmentId,
+        job_title: body.jobTitle ?? null,
+        default_shift_id: body.defaultShiftId ?? null,
+        can_field_check_in: body.canFieldCheckIn,
+        can_wfh_check_in: body.canWfhCheckIn,
+        field_auto_approve: body.fieldAutoApprove,
+      })
+      .select("*")
+      .single();
+
+    if (empErr || !employee) {
+      await admin.auth.admin.deleteUser(userId);
+      throw new ApiError(409, "EMPLOYEE_CREATE_FAILED", empErr?.message || "Lỗi tạo hồ sơ.");
+    }
+
+    await admin.from("employee_compensation").insert({
+      employee_id: employee.id,
+      base_salary: body.baseSalary,
+      fixed_allowance: body.fixedAllowance,
+      field_allowance_per_day: body.fieldAllowancePerDay,
+      overtime_hourly_rate: body.overtimeHourlyRate,
+    });
+
+    const currentYear = new Date().getUTCFullYear();
+    await admin.from("leave_balances").insert({
+      employee_id: employee.id,
+      year: currentYear,
+      leave_type: "annual",
+      entitled_days: 12,
+      carried_over_days: 0,
+      used_days: 0,
+      pending_days: 0,
+    });
+
+    await writeAuditLog({
+      actorUserId: ctx.userId,
+      actorRole: ctx.profile.role,
+      action: "EMPLOYEE_PROVISION",
+      entityType: "employees",
+      entityId: employee.id,
+      afterData: {
+        employeeCode: employee.employee_code,
+        role: body.role,
+        branchId: body.primaryBranchId,
+        departmentId: body.departmentId,
+      },
+    });
+
+    return NextResponse.json(
+      {
+        ok: true,
+        employee,
+        temporaryPassword: tempPassword,
+      },
+      { status: 201 },
+    );
+  } catch (err) {
+    return jsonError(err);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const ctx = await requireAuth(request);
+    requireRole(ctx, ["admin"]);
+    const body = await parseJsonBody(request, employeePatchSchema);
+    const admin = createAdminClient();
+
+    const { data: current } = await admin
+      .from("employees")
+      .select("*")
+      .eq("id", body.id)
+      .maybeSingle();
+
+    if (!current) {
+      throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "Không tìm thấy nhân sự.");
+    }
+
+    if (current.user_id && (body.role !== undefined || body.isActiveAccount !== undefined)) {
+      const profilePatch: Record<string, unknown> = {};
+      if (body.role !== undefined) profilePatch.role = body.role;
+      if (body.isActiveAccount !== undefined) profilePatch.is_active = body.isActiveAccount;
+
+      const { error: profileErr } = await admin
+        .from("user_profiles")
+        .update(profilePatch)
+        .eq("id", current.user_id);
+
+      if (profileErr) {
+        throw new ApiError(409, "PROFILE_UPDATE_FAILED", profileErr.message);
+      }
+
+      if (body.isActiveAccount === false) {
+        await admin.auth.admin.signOut(current.user_id);
+      }
+    }
+
+    const empPatch: Record<string, unknown> = {};
+    if (body.employmentStatus !== undefined) {
+      empPatch.employment_status = body.employmentStatus;
+    }
+    if (body.primaryBranchId !== undefined) {
+      empPatch.primary_branch_id = body.primaryBranchId;
+    }
+    if (body.departmentId !== undefined) empPatch.department_id = body.departmentId;
+    if (body.defaultShiftId !== undefined) {
+      empPatch.default_shift_id = body.defaultShiftId;
+    }
+    if (body.canFieldCheckIn !== undefined) {
+      empPatch.can_field_check_in = body.canFieldCheckIn;
+    }
+    if (body.canWfhCheckIn !== undefined) empPatch.can_wfh_check_in = body.canWfhCheckIn;
+    if (body.fieldAutoApprove !== undefined) {
+      empPatch.field_auto_approve = body.fieldAutoApprove;
+    }
+
+    if (Object.keys(empPatch).length > 0) {
+      const { error: empErr } = await admin
+        .from("employees")
+        .update(empPatch)
+        .eq("id", body.id);
+      if (empErr) throw new ApiError(400, "EMPLOYEE_UPDATE_FAILED", empErr.message);
+    }
+
+    const compPatch: Record<string, unknown> = {};
+    if (body.baseSalary !== undefined) compPatch.base_salary = body.baseSalary;
+    if (body.fixedAllowance !== undefined) compPatch.fixed_allowance = body.fixedAllowance;
+    if (body.fieldAllowancePerDay !== undefined) {
+      compPatch.field_allowance_per_day = body.fieldAllowancePerDay;
+    }
+    if (body.overtimeHourlyRate !== undefined) {
+      compPatch.overtime_hourly_rate = body.overtimeHourlyRate;
+    }
+
+    if (Object.keys(compPatch).length > 0) {
+      await admin
+        .from("employee_compensation")
+        .upsert({ employee_id: body.id, ...compPatch });
+    }
+
+    await writeAuditLog({
+      actorUserId: ctx.userId,
+      actorRole: ctx.profile.role,
+      action: "EMPLOYEE_UPDATE",
+      entityType: "employees",
+      entityId: body.id,
+      afterData: body,
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return jsonError(err);
+  }
+}
