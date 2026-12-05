@@ -1,7 +1,9 @@
+import type { PayrollCalculationMode } from "./constants";
 import { enumerateDateRange, isNonWorkingDate } from "./leave-engine";
 import type {
   AttendanceRecord,
   LeaveRequestRecord,
+  OvertimeRequestRecord,
   StandardWorkdaysMode,
 } from "./types";
 
@@ -45,7 +47,7 @@ export interface ComputePayrollInput {
       | "day_credit"
       | "late_minutes"
       | "overtime_minutes"
-    >
+    > & { actual_work_minutes?: number | null }
   >;
   leaveRequests: ReadonlyArray<
     Pick<
@@ -53,9 +55,21 @@ export interface ComputePayrollInput {
       "leave_type" | "duration_type" | "start_date" | "end_date" | "status"
     >
   >;
+  overtimeRequests?: ReadonlyArray<
+    Pick<
+      OvertimeRequestRecord,
+      "work_date" | "requested_hours" | "approved_hours" | "status"
+    >
+  >;
   holidayDates: readonly string[];
   weeklyOffDays: readonly number[];
   compensation: EmployeeCompensationInput;
+  payrollCalculationMode?: PayrollCalculationMode;
+  enableDailyAllowance?: boolean;
+  enableHourlyAllowance?: boolean;
+  hourlyRate?: number;
+  standardHoursPerDay?: number;
+  autoFullDayOnWorkingDay?: boolean;
   standardWorkdaysMode: StandardWorkdaysMode;
   fixedStandardWorkdays: number;
   manualBonus?: number;
@@ -74,10 +88,12 @@ export interface ComputedPayrollItem {
   holidayDays: number;
   absentDays: number;
   lateMinutes: number;
+  actualWorkMinutes: number;
   overtimeMinutes: number;
   baseSalary: number;
   fixedAllowance: number;
   fieldAllowance: number;
+  hourlyAllowance: number;
   overtimePay: number;
   manualBonus: number;
   manualDeduction: number;
@@ -126,6 +142,20 @@ export function computeEmployeePayroll(
     (l) => l.status === "approved" || l.status === "cancel_requested",
   );
 
+  // Chỉ tính OT từ các phiếu đăng ký tăng ca ĐÃ ĐƯỢC HR/Admin DUYỆT
+  const approvedOtMinutesByDate = new Map<string, number>();
+  for (const ot of input.overtimeRequests ?? []) {
+    if (ot.status !== "approved") continue;
+    if (ot.work_date < input.periodStart || ot.work_date > input.periodEnd) continue;
+    const mins = Math.round(Number(ot.approved_hours ?? ot.requested_hours) * 60);
+    if (mins > 0) {
+      approvedOtMinutesByDate.set(
+        ot.work_date,
+        (approvedOtMinutesByDate.get(ot.work_date) ?? 0) + mins,
+      );
+    }
+  }
+
   let fullDays = 0;
   let halfDays = 0;
   let fieldDays = 0;
@@ -135,6 +165,7 @@ export function computeEmployeePayroll(
   let holidayDays = 0;
   let absentDays = 0;
   let lateMinutes = 0;
+  let actualWorkMinutes = 0;
   let overtimeMinutes = 0;
 
   const dailyBreakdown: PayrollDailyBreakdown[] = [];
@@ -148,9 +179,22 @@ export function computeEmployeePayroll(
     const isWeeklyOff = input.weeklyOffDays.includes(
       new Date(`${day}T00:00:00Z`).getUTCDay(),
     );
+    const dayApprovedOtMinutes = approvedOtMinutesByDate.get(day) ?? 0;
 
-    if (att && att.approval_status !== "rejected" && att.day_credit > 0) {
-      const credit = Number(att.day_credit);
+    const effectiveCredit =
+      att && att.approval_status !== "rejected"
+        ? Number(att.day_credit) > 0
+          ? Number(att.day_credit)
+          : input.autoFullDayOnWorkingDay &&
+              (input.payrollCalculationMode ?? "daily") === "daily" &&
+              !isHoliday &&
+              !isWeeklyOff
+            ? 1
+            : 0
+        : 0;
+
+    if (att && att.approval_status !== "rejected" && effectiveCredit > 0) {
+      const credit = effectiveCredit;
       if (credit >= 1) {
         fullDays += 1;
       } else if (credit >= 0.5) {
@@ -163,8 +207,20 @@ export function computeEmployeePayroll(
         wfhDays += credit;
       }
 
+      const dayWorkMinutes =
+        att.actual_work_minutes !== null && att.actual_work_minutes !== undefined
+          ? Math.max(0, Number(att.actual_work_minutes))
+          : att.check_out_at
+            ? Math.max(
+                0,
+                Math.floor(
+                  (Date.parse(att.check_out_at) - Date.parse(att.check_in_at)) / 60_000,
+                ),
+              )
+            : 0;
+      actualWorkMinutes += dayWorkMinutes;
       lateMinutes += att.late_minutes;
-      overtimeMinutes += att.overtime_minutes;
+      overtimeMinutes += dayApprovedOtMinutes;
 
       // Nếu nghỉ nửa ngày + đi làm nửa ngày
       let extraLeaveCredit = 0;
@@ -184,10 +240,15 @@ export function computeEmployeePayroll(
         checkInAt: att.check_in_at,
         checkOutAt: att.check_out_at,
         lateMinutes: att.late_minutes,
-        overtimeMinutes: att.overtime_minutes,
+        overtimeMinutes: dayApprovedOtMinutes,
         credit: Math.min(1, credit + extraLeaveCredit),
       });
       continue;
+    }
+
+    // Trường hợp nhân viên có phiếu OT được duyệt vào ngày nghỉ/ngày lễ dù không chấm ca thường
+    if (dayApprovedOtMinutes > 0) {
+      overtimeMinutes += dayApprovedOtMinutes;
     }
 
     if (isHoliday && !isWeeklyOff) {
@@ -196,7 +257,7 @@ export function computeEmployeePayroll(
         date: day,
         classification: "holiday",
         lateMinutes: 0,
-        overtimeMinutes: 0,
+        overtimeMinutes: dayApprovedOtMinutes,
         credit: 1,
       });
       continue;
@@ -210,7 +271,7 @@ export function computeEmployeePayroll(
           date: day,
           classification: "unpaid_leave",
           lateMinutes: 0,
-          overtimeMinutes: 0,
+          overtimeMinutes: dayApprovedOtMinutes,
           credit: 0,
         });
       } else {
@@ -219,7 +280,7 @@ export function computeEmployeePayroll(
           date: day,
           classification: "paid_leave",
           lateMinutes: 0,
-          overtimeMinutes: 0,
+          overtimeMinutes: dayApprovedOtMinutes,
           credit: unit,
         });
       }
@@ -231,7 +292,7 @@ export function computeEmployeePayroll(
         date: day,
         classification: "weekly_off",
         lateMinutes: 0,
-        overtimeMinutes: 0,
+        overtimeMinutes: dayApprovedOtMinutes,
         credit: 0,
       });
       continue;
@@ -242,20 +303,51 @@ export function computeEmployeePayroll(
       date: day,
       classification: "absent",
       lateMinutes: 0,
-      overtimeMinutes: 0,
+      overtimeMinutes: dayApprovedOtMinutes,
       credit: 0,
     });
   }
 
-  const paidCredits = fullDays + halfDays * 0.5 + paidLeaveDays + holidayDays;
-  const proratedBasePay =
-    standardWorkdays > 0
-      ? Math.round((input.compensation.baseSalary * paidCredits) / standardWorkdays)
-      : 0;
+  const calcMode = input.payrollCalculationMode ?? "daily";
+  const enableDailyAllowance = input.enableDailyAllowance ?? true;
+  const enableHourlyAllowance = input.enableHourlyAllowance ?? false;
+  const standardHoursPerDay = Math.max(0.5, input.standardHoursPerDay ?? 8);
+  const hourlyAllowanceRate = Math.max(0, input.hourlyRate ?? 0);
 
-  const fieldAllowance = Math.round(
-    fieldDays * input.compensation.fieldAllowancePerDay,
-  );
+  const paidCredits = fullDays + halfDays * 0.5 + paidLeaveDays + holidayDays;
+  const actualHours = actualWorkMinutes / 60;
+
+  let proratedBasePay = 0;
+  let hourlyAllowance = 0;
+
+  if (calcMode === "hourly") {
+    const totalPaidHours =
+      actualHours + (paidLeaveDays + holidayDays) * standardHoursPerDay;
+    if (input.compensation.baseSalary > 0) {
+      const derivedHourlyRate =
+        standardWorkdays > 0
+          ? input.compensation.baseSalary / (standardWorkdays * standardHoursPerDay)
+          : 0;
+      proratedBasePay = Math.round(totalPaidHours * derivedHourlyRate);
+      if (enableHourlyAllowance && hourlyAllowanceRate > 0) {
+        hourlyAllowance = Math.round(actualHours * hourlyAllowanceRate);
+      }
+    } else if (hourlyAllowanceRate > 0) {
+      proratedBasePay = Math.round(totalPaidHours * hourlyAllowanceRate);
+    }
+  } else {
+    proratedBasePay =
+      standardWorkdays > 0
+        ? Math.round((input.compensation.baseSalary * paidCredits) / standardWorkdays)
+        : 0;
+    if (enableHourlyAllowance && hourlyAllowanceRate > 0) {
+      hourlyAllowance = Math.round(actualHours * hourlyAllowanceRate);
+    }
+  }
+
+  const fieldAllowance = enableDailyAllowance
+    ? Math.round(fieldDays * input.compensation.fieldAllowancePerDay)
+    : 0;
   const overtimePay = Math.round(
     (overtimeMinutes / 60) * input.compensation.overtimeHourlyRate,
   );
@@ -266,6 +358,7 @@ export function computeEmployeePayroll(
     proratedBasePay +
     Math.round(input.compensation.fixedAllowance) +
     fieldAllowance +
+    hourlyAllowance +
     overtimePay +
     manualBonus;
   const netPay = Math.max(0, grossPay - manualDeduction);
@@ -282,10 +375,12 @@ export function computeEmployeePayroll(
     holidayDays,
     absentDays,
     lateMinutes,
+    actualWorkMinutes,
     overtimeMinutes,
     baseSalary: Math.round(input.compensation.baseSalary),
     fixedAllowance: Math.round(input.compensation.fixedAllowance),
     fieldAllowance,
+    hourlyAllowance,
     overtimePay,
     manualBonus,
     manualDeduction,

@@ -138,6 +138,20 @@ describe("Attendance, Leave & Payroll Engines", () => {
           status: "approved",
         },
       ],
+      overtimeRequests: [
+        {
+          work_date: "2026-05-02",
+          requested_hours: 1,
+          approved_hours: 1,
+          status: "approved",
+        },
+        {
+          work_date: "2026-05-04",
+          requested_hours: 2,
+          approved_hours: null,
+          status: "pending", // Chưa duyệt -> không được tính vào bảng lương
+        },
+      ],
       holidayDates: ["2026-05-01"],
       weeklyOffDays: [0],
       compensation: {
@@ -157,7 +171,84 @@ describe("Attendance, Leave & Payroll Engines", () => {
     expect(payroll.fieldDays).toBe(1);
     expect(payroll.holidayDays).toBe(1);
     expect(payroll.paidLeaveDays).toBe(1);
+    expect(payroll.overtimeMinutes).toBe(60);
     // 4 paid credits / 4 standard = 12,000,000 + 1,000,000 + 100,000 + 150,000 + 200,000 - 50,000 = 13,400,000
     expect(payroll.netPay).toBe(13_400_000);
+  });
+
+  it("never credits OT when forgetting check-out and grants 1 credit on working days", () => {
+    const autoClosed = evaluateCheckOut({
+      checkInAt: new Date("2026-05-04T01:00:00.000Z"), // 08:00
+      checkOutAt: new Date("2026-05-04T16:30:00.000Z"), // 23:30 cron auto-checkout
+      shift: OFFICE_SHIFT,
+      existingLateMinutes: 0,
+      isAutoCheckout: true,
+      autoFullDayOnWorkingDay: true,
+      isWorkingDay: true,
+    });
+    expect(autoClosed.overtimeMinutes).toBe(0);
+    expect(autoClosed.dayCredit).toBe(1);
+    expect(autoClosed.dayStatus).toBe("full_day");
+
+    // Even short working-day session grants 1 full day when autoFullDayOnWorkingDay is true
+    const shortWorkingDay = evaluateCheckOut({
+      checkInAt: new Date("2026-05-04T01:00:00.000Z"),
+      checkOutAt: new Date("2026-05-04T04:00:00.000Z"),
+      shift: OFFICE_SHIFT,
+      autoFullDayOnWorkingDay: true,
+      isWorkingDay: true,
+    });
+    expect(shortWorkingDay.dayCredit).toBe(1);
+  });
+
+  it("supports hourly payroll mode and toggling daily vs hourly allowances", () => {
+    const hourlyPayroll = computeEmployeePayroll({
+      employeeId: "emp-hourly",
+      periodStart: "2026-05-02",
+      periodEnd: "2026-05-02",
+      attendanceRecords: [
+        {
+          work_date: "2026-05-02",
+          check_in_mode: "field",
+          check_in_at: "2026-05-02T01:00:00Z",
+          check_out_at: "2026-05-02T09:00:00Z", // 8 hours
+          approval_status: "auto_approved",
+          day_credit: 1,
+          late_minutes: 0,
+          overtime_minutes: 120, // Raw unapproved OT must be ignored
+          actual_work_minutes: 480,
+        },
+      ],
+      leaveRequests: [],
+      overtimeRequests: [
+        {
+          work_date: "2026-05-02",
+          requested_hours: 2,
+          approved_hours: 1.5,
+          status: "approved",
+        },
+      ],
+      holidayDates: [],
+      weeklyOffDays: [0],
+      payrollCalculationMode: "hourly",
+      enableDailyAllowance: false, // Tắt phụ cấp theo ngày
+      enableHourlyAllowance: true, // Bật tính hoàn toàn theo giờ
+      hourlyRate: 50_000,
+      standardHoursPerDay: 8,
+      compensation: {
+        baseSalary: 0,
+        fixedAllowance: 0,
+        fieldAllowancePerDay: 100_000,
+        overtimeHourlyRate: 75_000,
+      },
+      standardWorkdaysMode: "calendar_weekdays",
+      fixedStandardWorkdays: 22,
+    });
+
+    expect(hourlyPayroll.fieldAllowance).toBe(0);
+    expect(hourlyPayroll.overtimeMinutes).toBe(90);
+    expect(hourlyPayroll.overtimePay).toBe(112_500);
+    // 8h * 50,000 = 400,000 + OT 112,500 = 512,500
+    expect(hourlyPayroll.netPay).toBe(512_500);
   });
 });

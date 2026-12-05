@@ -161,17 +161,19 @@ export async function POST(request: Request) {
       ? holidayQuery.or(`branch_id.is.null,branch_id.eq.${scopedBranchId}`)
       : holidayQuery.is("branch_id", null);
 
-    const [{ data: employees }, { data: compensations }, { data: branches }, { data: attendanceRows }, { data: leaveRows }, { data: holidayRows }] =
+    const [{ data: employees }, { data: compensations }, { data: branches }, { data: attendanceRows }, { data: leaveRows }, { data: overtimeRows }, { data: holidayRows }] =
       await Promise.all([
         empQuery,
         admin.from("employee_compensation").select("*"),
         admin
           .from("branches")
-          .select("id, default_field_allowance_per_day, default_overtime_hourly_rate"),
+          .select(
+            "id, default_field_allowance_per_day, default_overtime_hourly_rate, payroll_calculation_mode, enable_daily_allowance, enable_hourly_allowance, default_hourly_rate, auto_full_day_on_working_day",
+          ),
         admin
           .from("attendance_records")
           .select(
-            "employee_id, work_date, check_in_mode, check_in_at, check_out_at, approval_status, day_credit, late_minutes, overtime_minutes",
+            "employee_id, work_date, check_in_mode, check_in_at, check_out_at, approval_status, day_credit, late_minutes, overtime_minutes, actual_work_minutes",
           )
           .gte("work_date", body.startDate)
           .lte("work_date", body.endDate),
@@ -181,6 +183,12 @@ export async function POST(request: Request) {
           .in("status", ["approved", "cancel_requested"])
           .lte("start_date", body.endDate)
           .gte("end_date", body.startDate),
+        admin
+          .from("overtime_requests")
+          .select("employee_id, work_date, requested_hours, approved_hours, status")
+          .eq("status", "approved")
+          .gte("work_date", body.startDate)
+          .lte("work_date", body.endDate),
         holidayQuery,
       ]);
 
@@ -201,11 +209,17 @@ export async function POST(request: Request) {
         (a) => a.employee_id === empId,
       );
       const empLeaves = (leaveRows ?? []).filter((l) => l.employee_id === empId);
+      const empOvertimes = (overtimeRows ?? []).filter(
+        (o) => o.employee_id === empId,
+      );
 
       const compFieldRate = Number(comp?.field_allowance_per_day ?? 0);
       const compOtRate = Number(comp?.overtime_hourly_rate ?? 0);
       const branchFieldRate = Number(empBranch?.default_field_allowance_per_day ?? 0);
       const branchOtRate = Number(empBranch?.default_overtime_hourly_rate ?? 0);
+      const calcMode =
+        (empBranch?.payroll_calculation_mode as "daily" | "hourly" | undefined) ??
+        "daily";
 
       const computed = computeEmployeePayroll({
         employeeId: empId,
@@ -213,6 +227,7 @@ export async function POST(request: Request) {
         periodEnd: body.endDate,
         attendanceRecords: empAttendance,
         leaveRequests: empLeaves,
+        overtimeRequests: empOvertimes,
         holidayDates,
         weeklyOffDays: settings.weekly_off_days,
         compensation: {
@@ -221,6 +236,12 @@ export async function POST(request: Request) {
           fieldAllowancePerDay: compFieldRate > 0 ? compFieldRate : branchFieldRate,
           overtimeHourlyRate: compOtRate > 0 ? compOtRate : branchOtRate,
         },
+        payrollCalculationMode: calcMode,
+        enableDailyAllowance: empBranch?.enable_daily_allowance ?? true,
+        enableHourlyAllowance: empBranch?.enable_hourly_allowance ?? false,
+        hourlyRate: Number(empBranch?.default_hourly_rate ?? 0),
+        standardHoursPerDay: Number(settings.default_work_hours_per_day ?? 8),
+        autoFullDayOnWorkingDay: empBranch?.auto_full_day_on_working_day ?? true,
         standardWorkdaysMode: settings.standard_workdays_mode,
         fixedStandardWorkdays: Number(settings.fixed_standard_workdays),
         manualBonus: prevAdj?.manualBonus ?? 0,
@@ -240,10 +261,12 @@ export async function POST(request: Request) {
         holiday_days: computed.holidayDays,
         absent_days: computed.absentDays,
         late_minutes: computed.lateMinutes,
+        actual_work_minutes: computed.actualWorkMinutes,
         overtime_minutes: computed.overtimeMinutes,
         base_salary: computed.baseSalary,
         fixed_allowance: computed.fixedAllowance,
         field_allowance: computed.fieldAllowance,
+        hourly_allowance: computed.hourlyAllowance,
         overtime_pay: computed.overtimePay,
         manual_bonus: computed.manualBonus,
         manual_deduction: computed.manualDeduction,

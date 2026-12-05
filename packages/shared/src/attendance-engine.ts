@@ -96,6 +96,8 @@ export interface CheckOutEvaluationInput {
   existingLateMinutes?: number;
   allowSameDayOtOffset?: boolean;
   isAutoCheckout?: boolean;
+  autoFullDayOnWorkingDay?: boolean;
+  isWorkingDay?: boolean;
   timeZone?: string;
 }
 
@@ -141,7 +143,8 @@ export function evaluateCheckOut(
 
   let lateMinutes = input.existingLateMinutes ?? 0;
   let earlyLeaveMinutes = rawEarlyLeaveMinutes;
-  let overtimeMinutes = rawOvertimeMinutes;
+  // Quên check-out (auto-checkout) không bao giờ tự sinh giờ OT
+  let overtimeMinutes = input.isAutoCheckout ? 0 : rawOvertimeMinutes;
 
   if (input.allowSameDayOtOffset && overtimeMinutes > 0) {
     const offsetForLate = Math.min(overtimeMinutes, lateMinutes);
@@ -154,10 +157,16 @@ export function evaluateCheckOut(
   }
 
   const actualHours = actualWorkMinutes / 60;
+  const isWorkingDay = input.isWorkingDay ?? true;
   let dayCredit: 0 | 0.5 | 1 = 0;
   let dayStatus: DayStatus = "incomplete";
 
-  if (input.isAutoCheckout && actualHours < input.shift.half_day_hours_threshold) {
+  if (input.autoFullDayOnWorkingDay && isWorkingDay) {
+    // Ngày làm việc bình thường (trừ Chủ nhật/ngày lễ): chấm công hợp lệ -> tính đủ 1 ngày công
+    dayCredit = 1;
+    dayStatus = lateMinutes > 0 ? "late" : "full_day";
+    earlyLeaveMinutes = 0;
+  } else if (input.isAutoCheckout && actualHours < input.shift.half_day_hours_threshold) {
     dayCredit = 0;
     dayStatus = "incomplete";
   } else if (actualHours >= input.shift.full_day_hours_threshold) {

@@ -73,6 +73,11 @@ export async function POST(request: Request) {
         timezone: body.timezone ?? null,
         default_overtime_hourly_rate: body.defaultOvertimeHourlyRate,
         default_field_allowance_per_day: body.defaultFieldAllowancePerDay,
+        payroll_calculation_mode: body.payrollCalculationMode,
+        enable_daily_allowance: body.enableDailyAllowance,
+        enable_hourly_allowance: body.enableHourlyAllowance,
+        default_hourly_rate: body.defaultHourlyRate,
+        auto_full_day_on_working_day: body.autoFullDayOnWorkingDay,
         full_day_hours_threshold: body.fullDayHoursThreshold ?? null,
         half_day_hours_threshold: body.halfDayHoursThreshold ?? null,
         late_grace_minutes: body.lateGraceMinutes ?? null,
@@ -154,6 +159,21 @@ export async function PATCH(request: Request) {
     }
     if (body.defaultFieldAllowancePerDay !== undefined) {
       patch.default_field_allowance_per_day = body.defaultFieldAllowancePerDay;
+    }
+    if (body.payrollCalculationMode !== undefined) {
+      patch.payroll_calculation_mode = body.payrollCalculationMode;
+    }
+    if (body.enableDailyAllowance !== undefined) {
+      patch.enable_daily_allowance = body.enableDailyAllowance;
+    }
+    if (body.enableHourlyAllowance !== undefined) {
+      patch.enable_hourly_allowance = body.enableHourlyAllowance;
+    }
+    if (body.defaultHourlyRate !== undefined) {
+      patch.default_hourly_rate = body.defaultHourlyRate;
+    }
+    if (body.autoFullDayOnWorkingDay !== undefined) {
+      patch.auto_full_day_on_working_day = body.autoFullDayOnWorkingDay;
     }
     if (body.fullDayHoursThreshold !== undefined) {
       patch.full_day_hours_threshold = body.fullDayHoursThreshold;

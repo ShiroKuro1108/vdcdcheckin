@@ -4,6 +4,7 @@ import {
   CHECK_IN_MODES,
   LEAVE_DURATION_TYPES,
   LEAVE_TYPES,
+  PAYROLL_CALCULATION_MODES,
   USER_ROLES,
 } from "./constants";
 
@@ -113,30 +114,43 @@ export const attendanceAdjustmentReviewSchema = z.object({
   reviewNote: z.string().trim().min(2).max(500),
 });
 
-export const leaveRequestCreateSchema = z
-  .object({
-    leaveType: z.enum(LEAVE_TYPES),
-    durationType: z.enum(LEAVE_DURATION_TYPES),
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    reason: z.string().trim().min(3).max(1000),
-  })
-  .superRefine((data, ctx) => {
-    if (data.endDate < data.startDate) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["endDate"],
-        message: "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.",
-      });
-    }
-    if (data.durationType !== "full_day" && data.startDate !== data.endDate) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["durationType"],
-        message: "Nghỉ nửa ngày chỉ được chọn trong cùng 1 ngày.",
-      });
-    }
-  });
+export const attendanceAdjustmentUpdateSchema = attendanceAdjustmentCreateSchema.extend({
+  id: z.string().uuid(),
+});
+
+const leaveRequestFields = z.object({
+  leaveType: z.enum(LEAVE_TYPES),
+  durationType: z.enum(LEAVE_DURATION_TYPES),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  reason: z.string().trim().min(3).max(1000),
+});
+
+function validateLeaveRange(
+  data: z.infer<typeof leaveRequestFields>,
+  ctx: z.RefinementCtx,
+) {
+  if (data.endDate < data.startDate) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["endDate"],
+      message: "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.",
+    });
+  }
+  if (data.durationType !== "full_day" && data.startDate !== data.endDate) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["durationType"],
+      message: "Nghỉ nửa ngày chỉ được chọn trong cùng 1 ngày.",
+    });
+  }
+}
+
+export const leaveRequestCreateSchema = leaveRequestFields.superRefine(validateLeaveRange);
+
+export const leaveRequestUpdateSchema = leaveRequestFields
+  .extend({ id: z.string().uuid() })
+  .superRefine(validateLeaveRange);
 
 export const leaveReviewSchema = z
   .object({
@@ -160,6 +174,41 @@ export const wfhRequestCreateSchema = z.object({
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   reason: z.string().trim().min(3).max(500),
 });
+
+export const wfhRequestUpdateSchema = wfhRequestCreateSchema.extend({
+  id: z.string().uuid(),
+});
+
+export const overtimeRequestCreateSchema = z.object({
+  workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
+  endTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
+  requestedHours: z.number().min(0.25, "Tối thiểu 0.25 giờ (15 phút).").max(24),
+  reason: z.string().trim().min(3, "Vui lòng nhập lý do tăng ca.").max(500),
+});
+
+export const overtimeRequestUpdateSchema = overtimeRequestCreateSchema.extend({
+  id: z.string().uuid(),
+});
+
+export const overtimeRequestReviewSchema = z
+  .object({
+    decision: z.enum(["approved", "rejected"]),
+    approvedHours: z.number().min(0).max(24).optional(),
+    reviewNote: z.string().trim().max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.decision === "rejected" &&
+      (!data.reviewNote || data.reviewNote.length < 2)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["reviewNote"],
+        message: "Bắt buộc nhập lý do khi từ chối phiếu tăng ca.",
+      });
+    }
+  });
 
 export const payrollPeriodCreateSchema = z.object({
   branchId: z.string().uuid().optional(),
@@ -195,6 +244,11 @@ export const adminBranchSchema = z.object({
   timezone: z.string().trim().max(64).nullable().optional(),
   defaultOvertimeHourlyRate: z.number().min(0).max(100_000_000).default(0),
   defaultFieldAllowancePerDay: z.number().min(0).max(100_000_000).default(0),
+  payrollCalculationMode: z.enum(PAYROLL_CALCULATION_MODES).default("daily"),
+  enableDailyAllowance: z.boolean().default(true),
+  enableHourlyAllowance: z.boolean().default(false),
+  defaultHourlyRate: z.number().min(0).max(100_000_000).default(0),
+  autoFullDayOnWorkingDay: z.boolean().default(true),
   fullDayHoursThreshold: z.number().min(0.5).max(24).nullable().optional(),
   halfDayHoursThreshold: z.number().min(0).max(24).nullable().optional(),
   lateGraceMinutes: z.number().int().min(0).max(180).nullable().optional(),

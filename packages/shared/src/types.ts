@@ -4,6 +4,8 @@ import type {
   CheckInMode,
   LeaveDurationType,
   LeaveType,
+  OvertimeRequestStatus,
+  PayrollCalculationMode,
   PayrollStatus,
   UserRole,
 } from "./constants";
@@ -62,6 +64,11 @@ export interface Branch {
   timezone: string | null;
   default_overtime_hourly_rate?: number;
   default_field_allowance_per_day?: number;
+  payroll_calculation_mode?: PayrollCalculationMode;
+  enable_daily_allowance?: boolean;
+  enable_hourly_allowance?: boolean;
+  default_hourly_rate?: number;
+  auto_full_day_on_working_day?: boolean;
   full_day_hours_threshold?: number | null;
   half_day_hours_threshold?: number | null;
   late_grace_minutes?: number | null;
@@ -167,6 +174,23 @@ export interface LeaveRequestRecord {
   status: LeaveStatus;
   is_system_generated: boolean;
   parent_leave_request_id: string | null;
+}
+
+export interface OvertimeRequestRecord {
+  id: string;
+  employee_id: string;
+  work_date: string;
+  start_time: string;
+  end_time: string;
+  requested_hours: number;
+  approved_hours: number | null;
+  reason: string;
+  status: OvertimeRequestStatus;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface PayrollPeriod {

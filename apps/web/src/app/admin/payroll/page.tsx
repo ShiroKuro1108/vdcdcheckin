@@ -24,6 +24,7 @@ interface AdminPayrollItem {
   base_salary: number;
   fixed_allowance: number;
   field_allowance: number;
+  hourly_allowance?: number;
   overtime_pay: number;
   manual_bonus: number;
   manual_deduction: number;
@@ -58,6 +59,11 @@ export default function AdminPayrollPage() {
   const [ruleFieldRate, setRuleFieldRate] = useState("0");
   const [ruleFullHours, setRuleFullHours] = useState("");
   const [ruleHalfHours, setRuleHalfHours] = useState("");
+  const [ruleCalcMode, setRuleCalcMode] = useState<"daily" | "hourly">("daily");
+  const [ruleEnableDaily, setRuleEnableDaily] = useState(true);
+  const [ruleEnableHourly, setRuleEnableHourly] = useState(false);
+  const [ruleHourlyRate, setRuleHourlyRate] = useState("0");
+  const [ruleAutoFullDay, setRuleAutoFullDay] = useState(true);
   const [savingBranchRules, setSavingBranchRules] = useState(false);
 
   const adjustRef = useRef<HTMLDialogElement>(null);
@@ -125,6 +131,11 @@ export default function AdminPayrollPage() {
               ? String(first.half_day_hours_threshold)
               : "",
           );
+          setRuleCalcMode(first.payroll_calculation_mode ?? "daily");
+          setRuleEnableDaily(first.enable_daily_allowance ?? true);
+          setRuleEnableHourly(first.enable_hourly_allowance ?? false);
+          setRuleHourlyRate(String(first.default_hourly_rate ?? 0));
+          setRuleAutoFullDay(first.auto_full_day_on_working_day ?? true);
         }
       }
     }
@@ -289,6 +300,11 @@ export default function AdminPayrollPage() {
           id: targetBranch.id,
           defaultOvertimeHourlyRate: Number(ruleOtRate) || 0,
           defaultFieldAllowancePerDay: Number(ruleFieldRate) || 0,
+          payrollCalculationMode: ruleCalcMode,
+          enableDailyAllowance: ruleEnableDaily,
+          enableHourlyAllowance: ruleEnableHourly,
+          defaultHourlyRate: Number(ruleHourlyRate) || 0,
+          autoFullDayOnWorkingDay: ruleAutoFullDay,
           fullDayHoursThreshold: ruleFullHours.trim() ? Number(ruleFullHours) : null,
           halfDayHoursThreshold: ruleHalfHours.trim() ? Number(ruleHalfHours) : null,
           syncEmployeesRates: true,
@@ -421,6 +437,68 @@ export default function AdminPayrollPage() {
               />
             </div>
           </div>
+
+          <div className="grid gap-3 border-t border-slate-100 pt-3 text-xs sm:grid-cols-4">
+            <div>
+              <label htmlFor="br-calc-mode" className="block text-[11px] font-semibold text-slate-600">
+                Chế độ tính công/lương
+              </label>
+              <select
+                id="br-calc-mode"
+                value={ruleCalcMode}
+                onChange={(e) => setRuleCalcMode(e.target.value as "daily" | "hourly")}
+                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+              >
+                <option value="daily">Tính hoàn toàn theo ngày</option>
+                <option value="hourly">Tính hoàn toàn theo giờ</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="br-hourly-rate" className="block text-[11px] font-semibold text-slate-600">
+                Đơn giá giờ / PC giờ (đ/h)
+              </label>
+              <input
+                id="br-hourly-rate"
+                type="number"
+                min={0}
+                value={ruleHourlyRate}
+                onChange={(e) => setRuleHourlyRate(e.target.value)}
+                placeholder="VD: 40000"
+                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 px-2.5"
+              />
+            </div>
+            <div className="flex flex-col justify-center gap-1.5 sm:col-span-2">
+              <div className="flex flex-wrap gap-4">
+                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={ruleEnableDaily}
+                    onChange={(e) => setRuleEnableDaily(e.target.checked)}
+                    className="accent-[#E11D2E]"
+                  />
+                  Bật phụ cấp theo ngày
+                </label>
+                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={ruleEnableHourly}
+                    onChange={(e) => setRuleEnableHourly(e.target.checked)}
+                    className="accent-[#E11D2E]"
+                  />
+                  Bật phụ cấp theo giờ
+                </label>
+              </div>
+              <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={ruleAutoFullDay}
+                  onChange={(e) => setRuleAutoFullDay(e.target.checked)}
+                  className="accent-[#E11D2E]"
+                />
+                Ngày thường chấm công hợp lệ = 1 công (OT chỉ tính khi duyệt phiếu tăng ca)
+              </label>
+            </div>
+          </div>
         </form>
       )}
 
@@ -451,6 +529,11 @@ export default function AdminPayrollPage() {
                   ? String(selected.half_day_hours_threshold)
                   : "",
               );
+              setRuleCalcMode(selected.payroll_calculation_mode ?? "daily");
+              setRuleEnableDaily(selected.enable_daily_allowance ?? true);
+              setRuleEnableHourly(selected.enable_hourly_allowance ?? false);
+              setRuleHourlyRate(String(selected.default_hourly_rate ?? 0));
+              setRuleAutoFullDay(selected.auto_full_day_on_working_day ?? true);
             }
           }}
           className="min-h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
@@ -610,7 +693,12 @@ export default function AdminPayrollPage() {
                     </td>
                     <td className="px-3 py-2.5">
                       {formatVnd(item.base_salary)} (+
-                      {formatVnd(item.fixed_allowance + item.field_allowance)})
+                      {formatVnd(
+                        item.fixed_allowance +
+                          item.field_allowance +
+                          Number(item.hourly_allowance ?? 0),
+                      )}
+                      )
                     </td>
                     <td className="px-3 py-2.5">
                       OT {formatVnd(item.overtime_pay)} · +{formatVnd(item.manual_bonus)} · -

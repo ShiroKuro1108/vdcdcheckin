@@ -3,6 +3,7 @@ import { evaluateCheckOut, formatWorkDate } from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import {
   getCompanySettings,
+  resolveBranchWorkdayRules,
   resolveShiftForEmployee,
 } from "@/lib/attendance/helpers";
 import { writeAuditLog } from "@/lib/audit/logger";
@@ -67,6 +68,13 @@ export async function POST(request: Request) {
         emp.primary_branch_id,
       );
 
+      const workdayRules = await resolveBranchWorkdayRules({
+        branchId: rec.branch_id ?? emp.primary_branch_id,
+        workDate: rec.work_date,
+        weeklyOffDays: settings.weekly_off_days,
+        shiftWeeklyOffDays: shift.weekly_off_days,
+      });
+
       const evalOut = evaluateCheckOut({
         checkInAt: new Date(rec.check_in_at),
         checkOutAt: now,
@@ -74,6 +82,8 @@ export async function POST(request: Request) {
         existingLateMinutes: rec.late_minutes ?? 0,
         allowSameDayOtOffset: settings.allow_same_day_ot_offset,
         isAutoCheckout: true,
+        autoFullDayOnWorkingDay: workdayRules.autoFullDayOnWorkingDay,
+        isWorkingDay: workdayRules.isWorkingDay,
         timeZone: settings.timezone,
       });
 

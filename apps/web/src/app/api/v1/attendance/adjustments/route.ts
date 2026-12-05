@@ -1,4 +1,7 @@
-import { attendanceAdjustmentCreateSchema } from "@chamcong/shared";
+import {
+  attendanceAdjustmentCreateSchema,
+  attendanceAdjustmentUpdateSchema,
+} from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import { getApproverUserIdsForEmployee } from "@/lib/attendance/helpers";
 import { writeAuditLog } from "@/lib/audit/logger";
@@ -103,6 +106,75 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ ok: true, item: created }, { status: 201 });
+  } catch (err) {
+    return jsonError(err);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const ctx = await requireAuth(request);
+    const employee = requireEmployee(ctx);
+    const body = await parseJsonBody(request, attendanceAdjustmentUpdateSchema);
+    const admin = createAdminClient();
+
+    const { data: existing } = await admin
+      .from("attendance_adjustments")
+      .select("*")
+      .eq("id", body.id)
+      .maybeSingle();
+
+    if (!existing) {
+      throw new ApiError(404, "ADJUSTMENT_NOT_FOUND", "Không tìm thấy đơn giải trình.");
+    }
+
+    if (existing.employee_id !== employee.id) {
+      throw new ApiError(403, "FORBIDDEN", "Bạn chỉ có thể sửa giải trình của chính mình.");
+    }
+
+    if (existing.status !== "pending") {
+      throw new ApiError(
+        409,
+        "ALREADY_DECIDED",
+        "Đơn giải trình đã được HR/Admin xử lý nên không thể chỉnh sửa.",
+      );
+    }
+
+    const { data: updated, error } = await admin
+      .from("attendance_adjustments")
+      .update({
+        attendance_record_id: body.attendanceRecordId ?? existing.attendance_record_id,
+        work_date: body.workDate,
+        adjustment_type: body.adjustmentType,
+        requested_check_in_at: body.requestedCheckInAt ?? null,
+        requested_check_out_at: body.requestedCheckOutAt ?? null,
+        reason: body.reason,
+      })
+      .eq("id", existing.id)
+      .eq("status", "pending")
+      .select("*")
+      .single();
+
+    if (error || !updated) {
+      throw new ApiError(
+        500,
+        "ADJUSTMENT_UPDATE_FAILED",
+        error?.message || "Không thể cập nhật đơn giải trình.",
+      );
+    }
+
+    await writeAuditLog({
+      actorUserId: ctx.userId,
+      actorRole: ctx.profile.role,
+      branchId: employee.primary_branch_id,
+      action: "ATTENDANCE_ADJUSTMENT_UPDATE",
+      entityType: "attendance_adjustments",
+      entityId: updated.id,
+      beforeData: existing,
+      afterData: updated,
+    });
+
+    return NextResponse.json({ ok: true, item: updated });
   } catch (err) {
     return jsonError(err);
   }

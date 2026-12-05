@@ -220,3 +220,48 @@ export async function getApproverUserIdsForEmployee(
 
   return Array.from(userIds);
 }
+
+/**
+ * Resolves per-branch billing/workday rules and checks whether `workDate` is a regular working day.
+ */
+export async function resolveBranchWorkdayRules(params: {
+  branchId: string;
+  workDate: string;
+  weeklyOffDays: readonly number[];
+  shiftWeeklyOffDays?: readonly number[];
+}) {
+  const admin = createAdminClient();
+  const [{ data: branch }, { data: holiday }] = await Promise.all([
+    admin
+      .from("branches")
+      .select("payroll_calculation_mode, auto_full_day_on_working_day")
+      .eq("id", params.branchId)
+      .maybeSingle<{
+        payroll_calculation_mode: string | null;
+        auto_full_day_on_working_day: boolean | null;
+      }>(),
+    admin
+      .from("holidays")
+      .select("id")
+      .eq("holiday_date", params.workDate)
+      .or(`branch_id.is.null,branch_id.eq.${params.branchId}`)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  const effectiveOffDays =
+    params.shiftWeeklyOffDays && params.shiftWeeklyOffDays.length > 0
+      ? params.shiftWeeklyOffDays
+      : params.weeklyOffDays;
+  const weekday = new Date(`${params.workDate}T00:00:00Z`).getUTCDay();
+  const isWeeklyOff = effectiveOffDays.includes(weekday);
+  const isHoliday = Boolean(holiday);
+  const calcMode = branch?.payroll_calculation_mode ?? "daily";
+  const autoFullDayOnWorkingDay =
+    calcMode === "daily" && (branch?.auto_full_day_on_working_day ?? true);
+
+  return {
+    isWorkingDay: !isWeeklyOff && !isHoliday,
+    autoFullDayOnWorkingDay,
+  };
+}

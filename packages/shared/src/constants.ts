@@ -40,3 +40,14 @@ export const LEAVE_DURATION_TYPES = ["full_day", "half_morning", "half_afternoon
 export type LeaveDurationType = (typeof LEAVE_DURATION_TYPES)[number];
 
 export const MAX_ATTENDANCE_PHOTO_BYTES = 300 * 1024;
+
+export const PAYROLL_CALCULATION_MODES = ["daily", "hourly"] as const;
+export type PayrollCalculationMode = (typeof PAYROLL_CALCULATION_MODES)[number];
+
+export const OVERTIME_REQUEST_STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+  "withdrawn",
+] as const;
+export type OvertimeRequestStatus = (typeof OVERTIME_REQUEST_STATUSES)[number];

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatVietnamDateTime, type AttendanceRecord } from "@chamcong/shared";
-import { FileEdit, Image as ImageIcon, Loader2, MapPin } from "lucide-react";
+import { FileEdit, Image as ImageIcon, Loader2, MapPin, Pencil } from "lucide-react";
 import { MobileShell } from "@/components/mobile/mobile-shell";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
 
@@ -30,6 +30,7 @@ export default function MobileHistoryPage() {
   const [selectedRecord, setSelectedRecord] = useState<HistoryRecord | null>(null);
 
   const adjDialogRef = useRef<HTMLDialogElement>(null);
+  const [editingAdjId, setEditingAdjId] = useState<string | null>(null);
   const [workDate, setWorkDate] = useState(new Date().toISOString().slice(0, 10));
   const [adjType, setAdjType] = useState<
     "forgot_check_in" | "forgot_check_out" | "location_issue" | "other"
@@ -90,10 +91,12 @@ export default function MobileHistoryPage() {
     setSubmitting(true);
     setMessage(null);
     try {
+      const isEditing = Boolean(editingAdjId);
       const res = await fetch("/api/v1/attendance/adjustments", {
-        method: "POST",
+        method: isEditing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(isEditing ? { id: editingAdjId } : {}),
           workDate,
           adjustmentType: adjType,
           reason: reason.trim(),
@@ -101,9 +104,10 @@ export default function MobileHistoryPage() {
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
-        setMessage(data.error || "Không thể gửi giải trình.");
+        setMessage(data.error || "Không thể lưu giải trình.");
         return;
       }
+      setEditingAdjId(null);
       setReason("");
       adjDialogRef.current?.close();
       await loadData();
@@ -126,6 +130,10 @@ export default function MobileHistoryPage() {
           <button
             type="button"
             onClick={() => {
+              setEditingAdjId(null);
+              setWorkDate(new Date().toISOString().slice(0, 10));
+              setAdjType("forgot_check_out");
+              setReason("");
               setMessage(null);
               adjDialogRef.current?.showModal();
             }}
@@ -252,6 +260,29 @@ export default function MobileHistoryPage() {
                           Phản hồi: {adj.review_note}
                         </p>
                       )}
+                      {adj.status === "pending" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingAdjId(adj.id);
+                            setWorkDate(adj.work_date);
+                            setAdjType(
+                              adj.adjustment_type as
+                                | "forgot_check_in"
+                                | "forgot_check_out"
+                                | "location_issue"
+                                | "other",
+                            );
+                            setReason(adj.reason);
+                            setMessage(null);
+                            adjDialogRef.current?.showModal();
+                          }}
+                          className="mt-1.5 inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"
+                        >
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          Sửa giải trình
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -303,7 +334,7 @@ export default function MobileHistoryPage() {
         className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
       >
         <h2 id="adj-dialog-title" className="text-base font-bold text-slate-900">
-          Gửi giải trình công
+          {editingAdjId ? "Chỉnh sửa giải trình công" : "Gửi giải trình công"}
         </h2>
         <form onSubmit={handleSubmitAdjustment} className="mt-3 space-y-3">
           <div>
@@ -376,7 +407,7 @@ export default function MobileHistoryPage() {
               disabled={submitting}
               className="min-h-10 rounded-xl bg-[#E11D2E] px-4 text-xs font-semibold text-white"
             >
-              {submitting ? "Đang gửi..." : "Gửi giải trình"}
+              {submitting ? "Đang lưu..." : editingAdjId ? "Lưu cập nhật" : "Gửi giải trình"}
             </button>
           </div>
         </form>

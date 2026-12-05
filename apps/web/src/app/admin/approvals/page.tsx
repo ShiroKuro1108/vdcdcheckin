@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { LeaveRequestRecord } from "@chamcong/shared";
+import type { LeaveRequestRecord, OvertimeRequestRecord } from "@chamcong/shared";
 
 interface LeaveRow extends LeaveRequestRecord {
+  employees?: { employee_code: string; full_name: string };
+}
+
+interface OvertimeRow extends OvertimeRequestRecord {
   employees?: { employee_code: string; full_name: string };
 }
 
@@ -26,8 +30,10 @@ interface WfhRow {
 }
 
 export default function AdminApprovalsPage() {
-  const [tab, setTab] = useState<"leaves" | "adjustments" | "wfh">("leaves");
+  const [tab, setTab] = useState<"leaves" | "overtime" | "adjustments" | "wfh">("leaves");
   const [leaves, setLeaves] = useState<LeaveRow[]>([]);
+  const [overtimes, setOvertimes] = useState<OvertimeRow[]>([]);
+  const [approvedHoursById, setApprovedHoursById] = useState<Record<string, string>>({});
   const [adjustments, setAdjustments] = useState<AdjustmentRow[]>([]);
   const [wfhRows, setWfhRows] = useState<WfhRow[]>([]);
   const [noteById, setNoteById] = useState<Record<string, string>>({});
@@ -35,14 +41,19 @@ export default function AdminApprovalsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function reloadAll() {
-    const [lRes, aRes, wRes] = await Promise.all([
+    const [lRes, otRes, aRes, wRes] = await Promise.all([
       fetch("/api/v1/leaves"),
+      fetch("/api/v1/overtime"),
       fetch("/api/v1/attendance/adjustments"),
       fetch("/api/v1/wfh"),
     ]);
     if (lRes.ok) {
       const lj = (await lRes.json()) as { items?: LeaveRow[] };
       setLeaves(lj.items ?? []);
+    }
+    if (otRes.ok) {
+      const otj = (await otRes.json()) as { items?: OvertimeRow[] };
+      setOvertimes(otj.items ?? []);
     }
     if (aRes.ok) {
       const aj = (await aRes.json()) as { items?: AdjustmentRow[] };
@@ -57,8 +68,9 @@ export default function AdminApprovalsPage() {
   useEffect(() => {
     let active = true;
     async function init() {
-      const [lRes, aRes, wRes] = await Promise.all([
+      const [lRes, otRes, aRes, wRes] = await Promise.all([
         fetch("/api/v1/leaves"),
+        fetch("/api/v1/overtime"),
         fetch("/api/v1/attendance/adjustments"),
         fetch("/api/v1/wfh"),
       ]);
@@ -66,6 +78,10 @@ export default function AdminApprovalsPage() {
       if (lRes.ok) {
         const lj = (await lRes.json()) as { items?: LeaveRow[] };
         setLeaves(lj.items ?? []);
+      }
+      if (otRes.ok) {
+        const otj = (await otRes.json()) as { items?: OvertimeRow[] };
+        setOvertimes(otj.items ?? []);
       }
       if (aRes.ok) {
         const aj = (await aRes.json()) as { items?: AdjustmentRow[] };
@@ -159,21 +175,57 @@ export default function AdminApprovalsPage() {
     await reloadAll();
   }
 
+  async function handleOvertimeDecision(id: string, decision: "approved" | "rejected", defaultHours: number) {
+    const note = (noteById[id] || "").trim();
+    if (decision === "rejected" && note.length < 2) {
+      setFeedback("Vui lòng nhập lý do từ chối phiếu tăng ca.");
+      return;
+    }
+    const rawHours = approvedHoursById[id];
+    const approvedHours =
+      rawHours !== undefined && rawHours.trim() !== "" ? Number(rawHours) : defaultHours;
+    if (decision === "approved" && (Number.isNaN(approvedHours) || approvedHours <= 0 || approvedHours > 24)) {
+      setFeedback("Số giờ tăng ca duyệt không hợp lệ (0.1 - 24 giờ).");
+      return;
+    }
+
+    setBusyId(id);
+    setFeedback(null);
+    const res = await fetch(`/api/v1/overtime/${id}/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        decision,
+        approvedHours: decision === "approved" ? approvedHours : undefined,
+        reviewNote: note || (decision === "approved" ? "Đã duyệt tăng ca" : ""),
+      }),
+    });
+    const json = (await res.json()) as { ok?: boolean; error?: string };
+    setBusyId(null);
+    if (!res.ok || !json.ok) {
+      setFeedback(json.error || "Xử lý phiếu tăng ca thất bại.");
+      return;
+    }
+    setFeedback("Đã cập nhật trạng thái phiếu tăng ca (OT).");
+    await reloadAll();
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900">
-            Phê duyệt Nghỉ phép, Giải trình &amp; WFH
+            Phê duyệt Nghỉ phép, Tăng ca (OT), Giải trình &amp; WFH
           </h2>
           <p className="text-xs text-slate-500">
-            Tự động kiểm tra số dư phép, áp dụng Sandwich Rule và gửi Push Notification
+            Tự động kiểm tra số dư phép, chỉ tính OT vào bảng lương khi đã duyệt phiếu tăng ca
           </p>
         </div>
 
-        <div className="flex gap-1.5 rounded-xl border border-slate-200 bg-white p-1">
+        <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-1">
           {[
             { id: "leaves" as const, label: `Nghỉ phép (${leaves.filter((l) => l.status === "pending").length})` },
+            { id: "overtime" as const, label: `Tăng ca OT (${overtimes.filter((o) => o.status === "pending").length})` },
             { id: "adjustments" as const, label: `Giải trình (${adjustments.filter((a) => a.status === "pending").length})` },
             { id: "wfh" as const, label: `WFH (${wfhRows.filter((w) => w.status === "pending").length})` },
           ].map((item) => (
@@ -270,6 +322,106 @@ export default function AdminApprovalsPage() {
                       Hủy đơn đã duyệt &amp; hoàn phép
                     </button>
                   )}
+              </article>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === "overtime" && (
+        <div className="space-y-3">
+          {overtimes.length === 0 ? (
+            <p className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+              Không có phiếu đăng ký tăng ca (OT) nào.
+            </p>
+          ) : (
+            overtimes.map((ot) => (
+              <article
+                key={ot.id}
+                className="rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <strong className="text-sm text-slate-900">
+                      {ot.employees?.full_name} ({ot.employees?.employee_code})
+                    </strong>
+                    <p className="mt-0.5 text-slate-500">
+                      Ngày <strong>{ot.work_date}</strong> · {String(ot.start_time).slice(0, 5)} →{" "}
+                      {String(ot.end_time).slice(0, 5)} · Đề nghị{" "}
+                      <strong>{ot.requested_hours} giờ</strong>
+                      {ot.approved_hours !== null && ot.status === "approved" && (
+                        <> · Đã duyệt: <strong className="text-emerald-700">{ot.approved_hours} giờ</strong></>
+                      )}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1 font-bold uppercase text-slate-700">
+                    {ot.status}
+                  </span>
+                </div>
+
+                <p className="mt-2 rounded-lg bg-slate-50 p-2.5 text-slate-700">{ot.reason}</p>
+                {ot.review_note && (
+                  <p className="mt-1 text-[11px] text-slate-500">Ghi chú HR: {ot.review_note}</p>
+                )}
+
+                {ot.status === "pending" && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                      Giờ duyệt:
+                      <input
+                        type="number"
+                        step="0.25"
+                        min={0.25}
+                        max={24}
+                        value={approvedHoursById[ot.id] ?? String(ot.requested_hours)}
+                        onChange={(e) =>
+                          setApprovedHoursById((prev) => ({
+                            ...prev,
+                            [ot.id]: e.target.value,
+                          }))
+                        }
+                        className="min-h-9 w-20 rounded-lg border border-slate-300 px-2 text-xs"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ghi chú duyệt / lý do từ chối..."
+                      value={noteById[ot.id] || ""}
+                      onChange={(e) =>
+                        setNoteById((prev) => ({ ...prev, [ot.id]: e.target.value }))
+                      }
+                      className="min-h-9 flex-1 rounded-lg border border-slate-300 px-3 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={busyId === ot.id}
+                      onClick={() =>
+                        void handleOvertimeDecision(
+                          ot.id,
+                          "approved",
+                          Number(ot.requested_hours),
+                        )
+                      }
+                      className="min-h-9 rounded-lg bg-emerald-700 px-3.5 font-semibold text-white"
+                    >
+                      Duyệt OT
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === ot.id}
+                      onClick={() =>
+                        void handleOvertimeDecision(
+                          ot.id,
+                          "rejected",
+                          Number(ot.requested_hours),
+                        )
+                      }
+                      className="min-h-9 rounded-lg bg-[#E11D2E] px-3.5 font-semibold text-white"
+                    >
+                      Từ chối
+                    </button>
+                  </div>
+                )}
               </article>
             ))
           )}

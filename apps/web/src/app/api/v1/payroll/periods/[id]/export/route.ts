@@ -116,7 +116,8 @@ export async function GET(
         overtimeMinutes: Number(item.overtime_minutes),
         baseSalary: Number(item.base_salary),
         fixedAllowance: Number(item.fixed_allowance),
-        fieldAllowance: Number(item.field_allowance),
+        fieldAllowance:
+          Number(item.field_allowance) + Number(item.hourly_allowance ?? 0),
         overtimePay: Number(item.overtime_pay),
         manualBonus: Number(item.manual_bonus),
         manualDeduction: Number(item.manual_deduction),

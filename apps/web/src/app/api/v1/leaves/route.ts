@@ -2,6 +2,7 @@ import {
   calculateDeductedLeaveDays,
   computeSandwichSpans,
   leaveRequestCreateSchema,
+  leaveRequestUpdateSchema,
 } from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import {
@@ -227,6 +228,185 @@ export async function POST(request: Request) {
       { ok: true, item: created, sandwichPreview },
       { status: 201 },
     );
+  } catch (err) {
+    return jsonError(err);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const ctx = await requireAuth(request);
+    const employee = requireEmployee(ctx);
+    const body = await parseJsonBody(request, leaveRequestUpdateSchema);
+    const admin = createAdminClient();
+    const settings = await getCompanySettings();
+
+    const { data: existing } = await admin
+      .from("leave_requests")
+      .select("*")
+      .eq("id", body.id)
+      .maybeSingle();
+
+    if (!existing) {
+      throw new ApiError(404, "LEAVE_NOT_FOUND", "Không tìm thấy đơn nghỉ phép.");
+    }
+
+    if (existing.employee_id !== employee.id) {
+      throw new ApiError(403, "FORBIDDEN", "Bạn chỉ có thể sửa đơn của chính mình.");
+    }
+
+    if (existing.is_system_generated || existing.status !== "pending") {
+      throw new ApiError(
+        409,
+        "ALREADY_DECIDED",
+        "Đơn đã được HR/Admin xử lý nên không thể chỉnh sửa.",
+      );
+    }
+
+    const { data: overlaps } = await admin
+      .from("leave_requests")
+      .select("id")
+      .eq("employee_id", employee.id)
+      .neq("id", existing.id)
+      .in("status", ["pending", "approved", "cancel_requested"])
+      .lte("start_date", body.endDate)
+      .gte("end_date", body.startDate);
+
+    if (overlaps && overlaps.length > 0) {
+      throw new ApiError(
+        409,
+        "LEAVE_OVERLAP",
+        "Khoảng ngày nghỉ bị trùng với đơn nghỉ phép khác.",
+      );
+    }
+
+    const { data: holidayRows } = await admin
+      .from("holidays")
+      .select("holiday_date")
+      .gte("holiday_date", body.startDate)
+      .lte("holiday_date", body.endDate);
+
+    const holidayDates = (holidayRows ?? []).map((h) => h.holiday_date as string);
+    const newDeducted = calculateDeductedLeaveDays({
+      startDate: body.startDate,
+      endDate: body.endDate,
+      durationType: body.durationType,
+      weeklyOffDays: settings.weekly_off_days,
+      holidayDates,
+    });
+
+    if (newDeducted <= 0) {
+      throw new ApiError(
+        400,
+        "ZERO_WORKING_LEAVE_DAYS",
+        "Khoảng thời gian chọn chỉ gồm ngày nghỉ tuần hoặc ngày lễ.",
+      );
+    }
+
+    const oldYear = Number(String(existing.start_date).slice(0, 4));
+    const newYear = Number(body.startDate.slice(0, 4));
+    const oldDeducted = Number(existing.deducted_days ?? 0);
+
+    // Kiểm tra số dư phép mới trước khi lưu (cộng hoàn tạm phần pending cũ nếu cùng năm & loại phép)
+    if (body.leaveType !== "unpaid") {
+      const { data: targetBal } = await admin
+        .from("leave_balances")
+        .select("*")
+        .eq("employee_id", employee.id)
+        .eq("year", newYear)
+        .eq("leave_type", body.leaveType)
+        .maybeSingle();
+
+      if (targetBal) {
+        const reclaimSameBucket =
+          existing.leave_type === body.leaveType && oldYear === newYear ? oldDeducted : 0;
+        const remaining =
+          Number(targetBal.entitled_days) +
+          Number(targetBal.carried_over_days) -
+          Number(targetBal.used_days) -
+          Math.max(0, Number(targetBal.pending_days) - reclaimSameBucket);
+
+        if (newDeducted > remaining) {
+          throw new ApiError(
+            422,
+            "INSUFFICIENT_LEAVE_BALANCE",
+            `Số dư phép còn lại (${remaining} ngày) không đủ cho đơn ${newDeducted} ngày.`,
+          );
+        }
+      }
+    }
+
+    const { data: updated, error: updateErr } = await admin
+      .from("leave_requests")
+      .update({
+        leave_type: body.leaveType,
+        duration_type: body.durationType,
+        start_date: body.startDate,
+        end_date: body.endDate,
+        deducted_days: newDeducted,
+        reason: body.reason,
+      })
+      .eq("id", existing.id)
+      .eq("status", "pending")
+      .select("*")
+      .single();
+
+    if (updateErr || !updated) {
+      throw new ApiError(
+        500,
+        "LEAVE_UPDATE_FAILED",
+        updateErr?.message || "Không thể cập nhật đơn nghỉ phép.",
+      );
+    }
+
+    // Đồng bộ lại pending_days trên leave_balances nếu đổi số ngày hoặc loại phép
+    if (existing.leave_type !== "unpaid") {
+      const { data: oldBal } = await admin
+        .from("leave_balances")
+        .select("*")
+        .eq("employee_id", employee.id)
+        .eq("year", oldYear)
+        .eq("leave_type", existing.leave_type)
+        .maybeSingle();
+      if (oldBal) {
+        await admin
+          .from("leave_balances")
+          .update({
+            pending_days: Math.max(0, Number(oldBal.pending_days) - oldDeducted),
+          })
+          .eq("id", oldBal.id);
+      }
+    }
+    if (body.leaveType !== "unpaid") {
+      const { data: newBal } = await admin
+        .from("leave_balances")
+        .select("*")
+        .eq("employee_id", employee.id)
+        .eq("year", newYear)
+        .eq("leave_type", body.leaveType)
+        .maybeSingle();
+      if (newBal) {
+        await admin
+          .from("leave_balances")
+          .update({
+            pending_days: Number(newBal.pending_days) + newDeducted,
+          })
+          .eq("id", newBal.id);
+      }
+    }
+
+    await writeAuditLog({
+      actorUserId: ctx.userId,
+      actorRole: ctx.profile.role,
+      branchId: employee.primary_branch_id,
+      action: "LEAVE_REQUEST_UPDATE",
+      entityType: "leave_requests",
+      entityId: updated.id,
+      beforeData: existing,
+      afterData: updated,
+    });
+
+    return NextResponse.json({ ok: true, item: updated });
   } catch (err) {
     return jsonError(err);
   }

@@ -1,6 +1,7 @@
-import { wfhRequestCreateSchema } from "@chamcong/shared";
+import { wfhRequestCreateSchema, wfhRequestUpdateSchema } from "@chamcong/shared";
 import { NextResponse } from "next/server";
 import { getApproverUserIdsForEmployee } from "@/lib/attendance/helpers";
+import { writeAuditLog } from "@/lib/audit/logger";
 import { requireAuth, requireEmployee } from "@/lib/auth/context";
 import { ApiError, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { notifyUsers } from "@/lib/notifications/service";
@@ -87,6 +88,84 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ ok: true, item: created }, { status: 201 });
+  } catch (err) {
+    return jsonError(err);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const ctx = await requireAuth(request);
+    const employee = requireEmployee(ctx);
+    const body = await parseJsonBody(request, wfhRequestUpdateSchema);
+    const admin = createAdminClient();
+
+    const { data: existing } = await admin
+      .from("wfh_requests")
+      .select("*")
+      .eq("id", body.id)
+      .maybeSingle();
+
+    if (!existing) {
+      throw new ApiError(404, "WFH_NOT_FOUND", "Không tìm thấy đơn WFH.");
+    }
+
+    if (existing.employee_id !== employee.id) {
+      throw new ApiError(403, "FORBIDDEN", "Bạn chỉ có thể sửa đơn của chính mình.");
+    }
+
+    if (existing.status !== "pending") {
+      throw new ApiError(
+        409,
+        "ALREADY_DECIDED",
+        "Đơn WFH đã được HR/Admin xử lý nên không thể chỉnh sửa.",
+      );
+    }
+
+    const { data: dup } = await admin
+      .from("wfh_requests")
+      .select("id")
+      .eq("employee_id", employee.id)
+      .eq("work_date", body.workDate)
+      .in("status", ["pending", "approved"])
+      .neq("id", existing.id)
+      .maybeSingle();
+
+    if (dup) {
+      throw new ApiError(409, "WFH_DUPLICATE", "Đã có đơn WFH khác cho ngày này.");
+    }
+
+    const { data: updated, error } = await admin
+      .from("wfh_requests")
+      .update({
+        work_date: body.workDate,
+        reason: body.reason,
+      })
+      .eq("id", existing.id)
+      .eq("status", "pending")
+      .select("*")
+      .single();
+
+    if (error || !updated) {
+      throw new ApiError(
+        500,
+        "WFH_UPDATE_FAILED",
+        error?.message || "Không thể cập nhật đơn WFH.",
+      );
+    }
+
+    await writeAuditLog({
+      actorUserId: ctx.userId,
+      actorRole: ctx.profile.role,
+      branchId: employee.primary_branch_id,
+      action: "WFH_REQUEST_UPDATE",
+      entityType: "wfh_requests",
+      entityId: updated.id,
+      beforeData: existing,
+      afterData: updated,
+    });
+
+    return NextResponse.json({ ok: true, item: updated });
   } catch (err) {
     return jsonError(err);
   }
