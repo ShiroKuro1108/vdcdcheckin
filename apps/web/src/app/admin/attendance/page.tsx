@@ -6,7 +6,7 @@ import {
   type AttendanceRecord,
   type Branch,
 } from "@chamcong/shared";
-import { Eye, MapPin, Search } from "lucide-react";
+import { Eye, MapPin, Search, Trash2 } from "lucide-react";
 
 interface AdminAttendanceRow extends AttendanceRecord {
   check_in_photo_url?: string | null;
@@ -115,6 +115,33 @@ export default function AdminAttendancePage() {
       const json = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !json.ok) {
         setFeedback(json.error || "Không thể lưu kết quả rà soát.");
+        return;
+      }
+      inspectorRef.current?.close();
+      await loadAttendance(page);
+    } finally {
+      setReviewing(false);
+    }
+  }
+
+  async function handleDeleteRecord() {
+    if (!selected) return;
+    if (
+      !window.confirm(
+        `Xóa bản ghi chấm công ngày ${selected.work_date} của ${selected.employees?.full_name}?`,
+      )
+    ) {
+      return;
+    }
+    setReviewing(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/v1/attendance/${selected.id}`, {
+        method: "DELETE",
+      });
+      const json = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !json.ok) {
+        setFeedback(json.error || "Không thể xóa bản ghi chấm công.");
         return;
       }
       inspectorRef.current?.close();
@@ -497,6 +524,15 @@ export default function AdminAttendancePage() {
                   Từ chối (0 công)
                 </button>
               </div>
+              <button
+                type="button"
+                disabled={reviewing}
+                onClick={() => void handleDeleteRecord()}
+                className="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 text-xs font-semibold text-[#E11D2E] hover:bg-red-50 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Xóa bản ghi chấm công (Admin)
+              </button>
             </div>
           </div>
         )}

@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Branch, Department, Shift, UserRole } from "@chamcong/shared";
-import { UserPlus } from "lucide-react";
+import type {
+  Branch,
+  Department,
+  EmploymentStatus,
+  Shift,
+  UserRole,
+} from "@chamcong/shared";
+import { Pencil, Trash2, UserPlus } from "lucide-react";
 
 interface EmployeeRow {
   id: string;
@@ -10,7 +16,10 @@ interface EmployeeRow {
   full_name: string;
   work_email: string;
   phone: string | null;
-  employment_status: string;
+  primary_branch_id: string;
+  department_id: string;
+  default_shift_id: string | null;
+  employment_status: EmploymentStatus;
   can_field_check_in: boolean;
   can_wfh_check_in: boolean;
   user_profiles?: {
@@ -20,6 +29,7 @@ interface EmployeeRow {
   } | null;
   branches?: { name: string } | null;
   departments?: { name: string } | null;
+  employee_allowed_branches?: Array<{ branch_id: string }>;
   compensation?: {
     base_salary: number;
     fixed_allowance: number;
@@ -32,22 +42,44 @@ export default function AdminEmployeesPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
+    null,
+  );
 
+  // Create modal
   const createDialogRef = useRef<HTMLDialogElement>(null);
   const [email, setEmail] = useState("");
   const [employeeCode, setEmployeeCode] = useState("");
   const [fullName, setFullName] = useState("");
   const [role, setRole] = useState<UserRole>("employee");
   const [branchId, setBranchId] = useState("");
+  const [createAllowedBranches, setCreateAllowedBranches] = useState<string[]>([]);
   const [deptId, setDeptId] = useState("");
   const [shiftId, setShiftId] = useState("");
   const [baseSalary, setBaseSalary] = useState("12000000");
   const [canField, setCanField] = useState(false);
   const [canWfh, setCanWfh] = useState(false);
-
   const [creating, setCreating] = useState(false);
   const [createdPasswordInfo, setCreatedPasswordInfo] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Edit modal
+  const editDialogRef = useRef<HTMLDialogElement>(null);
+  const [editing, setEditing] = useState<{
+    id: string;
+    fullName: string;
+    role: UserRole;
+    primaryBranchId: string;
+    allowedBranchIds: string[];
+    departmentId: string;
+    defaultShiftId: string;
+    employmentStatus: EmploymentStatus;
+    baseSalary: string;
+    fixedAllowance: string;
+    canFieldCheckIn: boolean;
+    canWfhCheckIn: boolean;
+  } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   async function reload() {
     const res = await fetch("/api/v1/admin/employees");
@@ -112,6 +144,7 @@ export default function AdminEmployeesPage() {
           employeeCode: employeeCode.trim(),
           fullName: fullName.trim(),
           primaryBranchId: branchId,
+          allowedBranchIds: createAllowedBranches,
           departmentId: deptId,
           defaultShiftId: shiftId || undefined,
           canFieldCheckIn: canField,
@@ -135,9 +168,90 @@ export default function AdminEmployeesPage() {
       setEmail("");
       setEmployeeCode("");
       setFullName("");
+      setCreateAllowedBranches([]);
       await reload();
     } finally {
       setCreating(false);
+    }
+  }
+
+  function openEditModal(emp: EmployeeRow) {
+    const allowedIds = Array.from(
+      new Set([
+        emp.primary_branch_id,
+        ...(emp.employee_allowed_branches ?? []).map((x) => x.branch_id),
+      ]),
+    );
+    setEditing({
+      id: emp.id,
+      fullName: emp.full_name,
+      role: emp.user_profiles?.role ?? "employee",
+      primaryBranchId: emp.primary_branch_id,
+      allowedBranchIds: allowedIds,
+      departmentId: emp.department_id,
+      defaultShiftId: emp.default_shift_id ?? "",
+      employmentStatus: emp.employment_status,
+      baseSalary: String(emp.compensation?.base_salary ?? 0),
+      fixedAllowance: String(emp.compensation?.fixed_allowance ?? 0),
+      canFieldCheckIn: emp.can_field_check_in,
+      canWfhCheckIn: emp.can_wfh_check_in,
+    });
+    editDialogRef.current?.showModal();
+  }
+
+  async function handleSaveEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch("/api/v1/admin/employees", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editing.id,
+          fullName: editing.fullName.trim(),
+          role: editing.role,
+          primaryBranchId: editing.primaryBranchId,
+          allowedBranchIds: editing.allowedBranchIds,
+          departmentId: editing.departmentId,
+          defaultShiftId: editing.defaultShiftId || null,
+          employmentStatus: editing.employmentStatus,
+          baseSalary: Number(editing.baseSalary) || 0,
+          fixedAllowance: Number(editing.fixedAllowance) || 0,
+          canFieldCheckIn: editing.canFieldCheckIn,
+          canWfhCheckIn: editing.canWfhCheckIn,
+        }),
+      });
+      const j = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !j.ok) {
+        setFeedback({ type: "err", text: j.error || "Không thể cập nhật nhân sự." });
+        return;
+      }
+      editDialogRef.current?.close();
+      setFeedback({ type: "ok", text: `Đã cập nhật hồ sơ ${editing.fullName}.` });
+      await reload();
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteEmployee(emp: EmployeeRow) {
+    if (
+      !window.confirm(
+        `Xóa vĩnh viễn nhân sự "${emp.full_name}" (${emp.employee_code})? Lưu ý: chỉ xóa được nếu chưa có dữ liệu chấm công/lương.`,
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(`/api/v1/admin/employees?id=${emp.id}`, {
+      method: "DELETE",
+    });
+    const j = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && j.ok) {
+      setFeedback({ type: "ok", text: `Đã xóa nhân sự ${emp.full_name}.` });
+      await reload();
+    } else {
+      setFeedback({ type: "err", text: j.error || "Không thể xóa nhân sự." });
     }
   }
 
@@ -146,11 +260,16 @@ export default function AdminEmployeesPage() {
     field: "canFieldCheckIn" | "canWfhCheckIn" | "isActiveAccount",
     nextVal: boolean,
   ) {
-    await fetch("/api/v1/admin/employees", {
+    const res = await fetch("/api/v1/admin/employees", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: emp.id, [field]: nextVal }),
     });
+    if (!res.ok) {
+      const j = (await res.json()) as { error?: string };
+      setFeedback({ type: "err", text: j.error || "Cập nhật thất bại." });
+      return;
+    }
     await reload();
   }
 
@@ -162,8 +281,8 @@ export default function AdminEmployeesPage() {
             Hồ sơ Nhân sự &amp; Cấp phát Tài khoản
           </h2>
           <p className="text-xs text-slate-500">
-            Cấp tài khoản nội bộ kèm yêu cầu đổi mật khẩu lần đầu và phân quyền hiện
-            trường / WFH
+            Phân công chi nhánh được phép chấm công, quyền hiện trường/WFH và quản lý
+            tài khoản
           </p>
         </div>
         <button
@@ -180,6 +299,19 @@ export default function AdminEmployeesPage() {
         </button>
       </div>
 
+      {feedback && (
+        <div
+          role="status"
+          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
+            feedback.type === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : "border-red-200 bg-red-50 text-red-900"
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
         <div tabIndex={0} role="region" aria-label="Danh sách nhân sự" className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
@@ -190,8 +322,8 @@ export default function AdminEmployeesPage() {
                 <th scope="col" className="px-3 py-2.5 font-semibold">Chi nhánh / Phòng ban</th>
                 <th scope="col" className="px-3 py-2.5 font-semibold">Vai trò</th>
                 <th scope="col" className="px-3 py-2.5 font-semibold">Quyền Chấm công</th>
-                <th scope="col" className="px-3 py-2.5 font-semibold">Lương CB (VND)</th>
                 <th scope="col" className="px-3 py-2.5 font-semibold">Tài khoản</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-semibold">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -218,7 +350,12 @@ export default function AdminEmployeesPage() {
                       <p className="text-[11px] text-slate-500">{emp.work_email}</p>
                     </td>
                     <td className="px-3 py-2.5 text-slate-600">
-                      {emp.branches?.name} · {emp.departments?.name}
+                      <p>{emp.branches?.name} · {emp.departments?.name}</p>
+                      {(emp.employee_allowed_branches?.length ?? 0) > 0 && (
+                        <p className="text-[11px] text-sky-700">
+                          +{emp.employee_allowed_branches?.length} chi nhánh liên kết
+                        </p>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 font-semibold uppercase text-slate-800">
                       {emp.user_profiles?.role ?? "—"}
@@ -261,11 +398,6 @@ export default function AdminEmployeesPage() {
                         </button>
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 font-semibold text-slate-900">
-                      {emp.compensation
-                        ? new Intl.NumberFormat("vi-VN").format(emp.compensation.base_salary)
-                        : "Ẩn"}
-                    </td>
                     <td className="px-3 py-2.5">
                       <button
                         type="button"
@@ -284,6 +416,26 @@ export default function AdminEmployeesPage() {
                       >
                         {emp.user_profiles?.is_active ? "Hoạt động" : "Đang khóa"}
                       </button>
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      <div className="inline-flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(emp)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          Sửa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteEmployee(emp)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 font-semibold text-[#E11D2E] hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          Xóa
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -431,6 +583,32 @@ export default function AdminEmployeesPage() {
           </div>
 
           <div>
+            <span className="block font-semibold text-slate-700">
+              Chi nhánh liên kết được phép chấm công thêm
+            </span>
+            <div className="mt-1.5 flex flex-wrap gap-3">
+              {branches.map((b) => (
+                <label key={b.id} className="inline-flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={b.id === branchId || createAllowedBranches.includes(b.id)}
+                    disabled={b.id === branchId}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setCreateAllowedBranches((prev) => [...prev, b.id]);
+                      } else {
+                        setCreateAllowedBranches((prev) => prev.filter((id) => id !== b.id));
+                      }
+                    }}
+                    className="accent-[#E11D2E]"
+                  />
+                  <span>{b.name}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div>
             <label htmlFor="e-sal" className="block font-semibold text-slate-700">
               Lương cơ bản (VND)
             </label>
@@ -481,6 +659,192 @@ export default function AdminEmployeesPage() {
             {creating ? "Đang tạo..." : "Tạo hồ sơ & Cấp mật khẩu tạm"}
           </button>
         </form>
+      </dialog>
+
+      {/* Modal sửa nhân sự & chi nhánh chấm công */}
+      <dialog
+        ref={editDialogRef}
+        aria-labelledby="edit-emp-title"
+        className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 id="edit-emp-title" className="text-base font-bold text-slate-900">
+            Cập nhật hồ sơ &amp; Chi nhánh được chấm công
+          </h3>
+          <button
+            type="button"
+            onClick={() => editDialogRef.current?.close()}
+            className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold"
+          >
+            Đóng
+          </button>
+        </div>
+
+        {editing && (
+          <form onSubmit={handleSaveEdit} className="mt-4 space-y-3 text-xs">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ed-name" className="block font-semibold text-slate-700">
+                  Họ tên
+                </label>
+                <input
+                  id="ed-name"
+                  required
+                  value={editing.fullName}
+                  onChange={(e) => setEditing({ ...editing, fullName: e.target.value })}
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3"
+                />
+              </div>
+              <div>
+                <label htmlFor="ed-role" className="block font-semibold text-slate-700">
+                  Vai trò
+                </label>
+                <select
+                  id="ed-role"
+                  value={editing.role}
+                  onChange={(e) =>
+                    setEditing({ ...editing, role: e.target.value as UserRole })
+                  }
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3"
+                >
+                  <option value="employee">Nhân viên</option>
+                  <option value="manager">Quản lý</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label htmlFor="ed-br" className="block font-semibold text-slate-700">
+                  Chi nhánh chính
+                </label>
+                <select
+                  id="ed-br"
+                  value={editing.primaryBranchId}
+                  onChange={(e) =>
+                    setEditing({ ...editing, primaryBranchId: e.target.value })
+                  }
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2"
+                >
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ed-dp" className="block font-semibold text-slate-700">
+                  Phòng ban
+                </label>
+                <select
+                  id="ed-dp"
+                  value={editing.departmentId}
+                  onChange={(e) =>
+                    setEditing({ ...editing, departmentId: e.target.value })
+                  }
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2"
+                >
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ed-st" className="block font-semibold text-slate-700">
+                  Trạng thái
+                </label>
+                <select
+                  id="ed-st"
+                  value={editing.employmentStatus}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      employmentStatus: e.target.value as EmploymentStatus,
+                    })
+                  }
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2"
+                >
+                  <option value="active">Đang làm việc</option>
+                  <option value="suspended">Tạm đình chỉ</option>
+                  <option value="resigned">Đã nghỉ việc</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <span className="block font-semibold text-slate-700">
+                Danh sách chi nhánh được phép Check-in
+              </span>
+              <div className="mt-1.5 flex flex-wrap gap-3 rounded-lg bg-slate-50 p-2.5">
+                {branches.map((b) => {
+                  const isPrimary = b.id === editing.primaryBranchId;
+                  const checked = isPrimary || editing.allowedBranchIds.includes(b.id);
+                  return (
+                    <label key={b.id} className="inline-flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={isPrimary}
+                        onChange={(e) => {
+                          const next = e.target.checked
+                            ? Array.from(new Set([...editing.allowedBranchIds, b.id]))
+                            : editing.allowedBranchIds.filter((x) => x !== b.id);
+                          setEditing({ ...editing, allowedBranchIds: next });
+                        }}
+                        className="accent-[#E11D2E]"
+                      />
+                      <span>
+                        {b.name}
+                        {isPrimary ? " (Chính)" : ""}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ed-sal" className="block font-semibold text-slate-700">
+                  Lương cơ bản (VND)
+                </label>
+                <input
+                  id="ed-sal"
+                  type="number"
+                  value={editing.baseSalary}
+                  onChange={(e) => setEditing({ ...editing, baseSalary: e.target.value })}
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3"
+                />
+              </div>
+              <div>
+                <label htmlFor="ed-all" className="block font-semibold text-slate-700">
+                  Phụ cấp cố định (VND)
+                </label>
+                <input
+                  id="ed-all"
+                  type="number"
+                  value={editing.fixedAllowance}
+                  onChange={(e) =>
+                    setEditing({ ...editing, fixedAllowance: e.target.value })
+                  }
+                  className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingEdit}
+              className="min-h-11 w-full rounded-xl bg-[#E11D2E] font-bold text-white disabled:opacity-60"
+            >
+              {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+            </button>
+          </form>
+        )}
       </dialog>
     </div>
   );

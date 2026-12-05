@@ -186,19 +186,35 @@ export default function MobileAttendancePage() {
 
   const nearestBranch = useMemo(() => {
     if (!gps || branches.length === 0) return null;
-    let best: { branch: Branch; distanceMeters: number; within: boolean } | null = null;
-    for (const b of branches) {
+    const allowedSet = new Set(session.allowedBranchIds);
+    const pool =
+      allowedSet.size > 0
+        ? branches.filter((b) => allowedSet.has(b.id))
+        : branches;
+    const candidates = pool.length > 0 ? pool : branches;
+
+    let best: {
+      branch: Branch;
+      distanceMeters: number;
+      within: boolean;
+      allowed: boolean;
+    } | null = null;
+    for (const b of candidates) {
       const check = isWithinGeofence(
         { latitude: gps.latitude, longitude: gps.longitude },
         { latitude: b.latitude, longitude: b.longitude },
         b.geofence_radius_meters,
       );
       if (!best || check.distanceMeters < best.distanceMeters) {
-        best = { branch: b, ...check };
+        best = {
+          branch: b,
+          ...check,
+          allowed: allowedSet.size === 0 || allowedSet.has(b.id),
+        };
       }
     }
     return best;
-  }, [gps, branches]);
+  }, [gps, branches, session.allowedBranchIds]);
 
   async function requestGps() {
     setGpsError(null);
@@ -712,12 +728,17 @@ export default function MobileAttendancePage() {
                   </p>
                   {!isSessionOpen && mode === "branch" && nearestBranch && (
                     <p
-                      className={`text-[11px] font-semibold ${nearestBranch.within ? "text-emerald-700" : "text-red-700"
-                        }`}
+                      className={`text-[11px] font-semibold ${
+                        nearestBranch.within && nearestBranch.allowed
+                          ? "text-emerald-700"
+                          : "text-red-700"
+                      }`}
                     >
-                      {nearestBranch.within
-                        ? `Trong phạm vi ${nearestBranch.branch.name} (${Math.round(nearestBranch.distanceMeters)}m / ${nearestBranch.branch.geofence_radius_meters}m)`
-                        : `Ngoài phạm vi ${nearestBranch.branch.name} (${Math.round(nearestBranch.distanceMeters)}m > ${nearestBranch.branch.geofence_radius_meters}m)`}
+                      {!nearestBranch.allowed
+                        ? `Bạn đang gần ${nearestBranch.branch.name} (${Math.round(nearestBranch.distanceMeters)}m) nhưng tài khoản chưa được cấp quyền chi nhánh này`
+                        : nearestBranch.within
+                          ? `Trong phạm vi ${nearestBranch.branch.name} (${Math.round(nearestBranch.distanceMeters)}m / ${nearestBranch.branch.geofence_radius_meters}m)`
+                          : `Ngoài phạm vi ${nearestBranch.branch.name} (${Math.round(nearestBranch.distanceMeters)}m > ${nearestBranch.branch.geofence_radius_meters}m)`}
                     </p>
                   )}
                 </div>

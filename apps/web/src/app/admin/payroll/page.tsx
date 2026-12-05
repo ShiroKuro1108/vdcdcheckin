@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PayrollPeriod } from "@chamcong/shared";
-import { CheckCircle2, Download, FileSpreadsheet, Lock, Plus } from "lucide-react";
+import {
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  Lock,
+  Plus,
+  Trash2,
+} from "lucide-react";
 
 interface AdminPayrollItem {
   id: string;
@@ -171,6 +178,21 @@ export default function AdminPayrollPage() {
     }
   }
 
+  async function handleDeleteDraft() {
+    if (!selectedPeriod || selectedPeriod.status !== "draft") return;
+    if (!window.confirm(`Xóa kỳ lương bản nháp "${selectedPeriod.title}"?`)) return;
+    const res = await fetch(`/api/v1/payroll/periods/${selectedPeriod.id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setFeedback("Đã xóa kỳ lương bản nháp.");
+      setSelectedId("");
+      setSelectedPeriod(null);
+      setItems([]);
+      await loadPeriods("");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -251,14 +273,24 @@ export default function AdminPayrollPage() {
             {selectedPeriod && (
               <div className="flex flex-wrap gap-2 text-xs">
                 {selectedPeriod.status === "draft" && (
-                  <button
-                    type="button"
-                    onClick={() => void handleApprove()}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 font-bold text-white"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Duyệt &amp; Phát hành
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleApprove()}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 font-bold text-white"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Duyệt &amp; Phát hành
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteDraft()}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-red-200 px-3 font-bold text-[#E11D2E] hover:bg-red-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Xóa nháp
+                    </button>
+                  </>
                 )}
                 {selectedPeriod.status === "approved" && (
                   <button

@@ -8,6 +8,7 @@ export interface MobileSessionState {
   loading: boolean;
   profile: UserProfile | null;
   employee: EmployeeSummary | null;
+  allowedBranchIds: string[];
   error: string | null;
 }
 
@@ -17,6 +18,7 @@ export function useMobileSession(): MobileSessionState {
     loading: true,
     profile: null,
     employee: null,
+    allowedBranchIds: [],
     error: null,
   });
 
@@ -37,6 +39,7 @@ export function useMobileSession(): MobileSessionState {
           error?: string;
           profile?: UserProfile;
           employee?: EmployeeSummary | null;
+          allowedBranchIds?: string[];
         };
 
         if (data.code === "MUST_CHANGE_PASSWORD" || data.profile?.must_change_password) {
@@ -50,6 +53,7 @@ export function useMobileSession(): MobileSessionState {
               loading: false,
               profile: null,
               employee: null,
+              allowedBranchIds: [],
               error: data.error || "Không thể tải hồ sơ người dùng.",
             });
           }
@@ -61,6 +65,7 @@ export function useMobileSession(): MobileSessionState {
             loading: false,
             profile: data.profile ?? null,
             employee: data.employee ?? null,
+            allowedBranchIds: data.allowedBranchIds ?? [],
             error: null,
           });
         }
@@ -70,6 +75,7 @@ export function useMobileSession(): MobileSessionState {
             loading: false,
             profile: null,
             employee: null,
+            allowedBranchIds: [],
             error: "Lỗi kết nối mạng.",
           });
         }

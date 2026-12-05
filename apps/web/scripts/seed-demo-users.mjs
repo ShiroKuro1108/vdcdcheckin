@@ -37,7 +37,7 @@ if (!DEMO_PASSWORD || DEMO_PASSWORD.length < 8) {
   process.exit(1);
 }
 
-const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+const supabase = createClient(new URL(SUPABASE_URL).origin, SERVICE_ROLE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
@@ -78,22 +78,31 @@ const DEMO_USERS = [
 ];
 
 async function main() {
-  const { data: branch } = await supabase
+  const { data: branch, error: branchErr } = await supabase
     .from("branches")
     .select("id")
     .eq("code", "HCM-HQ")
     .maybeSingle();
 
-  const { data: departments } = await supabase
+  const { data: departments, error: deptErr } = await supabase
     .from("departments")
     .select("id, code");
   const deptMap = new Map((departments ?? []).map((d) => [d.code, d.id]));
 
-  const { data: shift } = await supabase
+  const { data: shift, error: shiftErr } = await supabase
     .from("shifts")
     .select("id")
     .eq("code", "CA_HC")
     .maybeSingle();
+
+  if (branchErr || deptErr || shiftErr) {
+    console.error("Lỗi truy vấn Supabase:", {
+      branchErr: branchErr?.message,
+      deptErr: deptErr?.message,
+      shiftErr: shiftErr?.message,
+    });
+    process.exit(1);
+  }
 
   if (!branch || deptMap.size === 0 || !shift) {
     console.error("Vui lòng chạy supabase/migrations và supabase/seed.sql trước khi seed tài khoản demo.");
@@ -157,15 +166,27 @@ async function main() {
 
     if (spec.role === "manager") {
       managerEmployeeId = emp.id;
-      await supabase.from("manager_scopes").upsert(
-        {
+      const { data: existingScope } = await supabase
+        .from("manager_scopes")
+        .select("id")
+        .eq("employee_id", emp.id)
+        .eq("branch_id", branch.id)
+        .is("department_id", null)
+        .maybeSingle();
+
+      if (existingScope) {
+        await supabase
+          .from("manager_scopes")
+          .update({ can_view_payroll: true })
+          .eq("id", existingScope.id);
+      } else {
+        await supabase.from("manager_scopes").insert({
           employee_id: emp.id,
           branch_id: branch.id,
           department_id: null,
           can_view_payroll: true,
-        },
-        { onConflict: "employee_id,branch_id,department_id" },
-      );
+        });
+      }
     }
 
     await supabase.from("employee_compensation").upsert({

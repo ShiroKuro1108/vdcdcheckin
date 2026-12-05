@@ -4,15 +4,22 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit/logger";
 import { requireAuth, requireRole } from "@/lib/auth/context";
-import { ApiError, jsonError, parseJsonBody } from "@/lib/http/responses";
+import { ApiError, assertUuid, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
+
+const employeeCreatePayloadSchema = adminEmployeeCreateSchema.extend({
+  allowedBranchIds: z.array(z.string().uuid()).optional(),
+});
 
 const employeePatchSchema = z.object({
   id: z.string().uuid(),
+  fullName: z.string().trim().min(2).max(150).optional(),
+  phone: z.string().trim().max(30).nullable().optional(),
   role: z.enum(USER_ROLES).optional(),
   isActiveAccount: z.boolean().optional(),
   employmentStatus: z.enum(["active", "suspended", "resigned"]).optional(),
   primaryBranchId: z.string().uuid().optional(),
+  allowedBranchIds: z.array(z.string().uuid()).optional(),
   departmentId: z.string().uuid().optional(),
   defaultShiftId: z.string().uuid().nullable().optional(),
   canFieldCheckIn: z.boolean().optional(),
@@ -37,7 +44,7 @@ export async function GET(request: Request) {
     const { data: employees, error } = await admin
       .from("employees")
       .select(
-        "*, user_profiles(role, is_active, must_change_password), branches!employees_primary_branch_id_fkey(id, code, name), departments!employees_department_id_fkey(id, code, name)",
+        "*, user_profiles(role, is_active, must_change_password), branches!employees_primary_branch_id_fkey(id, code, name), departments!employees_department_id_fkey(id, code, name), employee_allowed_branches(branch_id)",
       )
       .order("employee_code", { ascending: true });
 
@@ -77,7 +84,7 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireAuth(request);
     requireRole(ctx, ["admin"]);
-    const body = await parseJsonBody(request, adminEmployeeCreateSchema);
+    const body = await parseJsonBody(request, employeeCreatePayloadSchema);
     const admin = createAdminClient();
 
     const tempPassword = body.temporaryPassword || generateTemporaryPassword();
@@ -133,6 +140,18 @@ export async function POST(request: Request) {
     if (empErr || !employee) {
       await admin.auth.admin.deleteUser(userId);
       throw new ApiError(409, "EMPLOYEE_CREATE_FAILED", empErr?.message || "Lỗi tạo hồ sơ.");
+    }
+
+    const extraBranches = (body.allowedBranchIds ?? []).filter(
+      (bid) => bid !== body.primaryBranchId,
+    );
+    if (extraBranches.length > 0) {
+      await admin.from("employee_allowed_branches").insert(
+        extraBranches.map((branch_id) => ({
+          employee_id: employee.id,
+          branch_id,
+        })),
+      );
     }
 
     await admin.from("employee_compensation").insert({
@@ -218,6 +237,8 @@ export async function PATCH(request: Request) {
     }
 
     const empPatch: Record<string, unknown> = {};
+    if (body.fullName !== undefined) empPatch.full_name = body.fullName;
+    if (body.phone !== undefined) empPatch.phone = body.phone;
     if (body.employmentStatus !== undefined) {
       empPatch.employment_status = body.employmentStatus;
     }
@@ -244,6 +265,23 @@ export async function PATCH(request: Request) {
       if (empErr) throw new ApiError(400, "EMPLOYEE_UPDATE_FAILED", empErr.message);
     }
 
+    if (body.allowedBranchIds !== undefined) {
+      const primaryId = body.primaryBranchId ?? (current.primary_branch_id as string);
+      const extras = Array.from(
+        new Set(body.allowedBranchIds.filter((bid) => bid !== primaryId)),
+      );
+      await admin
+        .from("employee_allowed_branches")
+        .delete()
+        .eq("employee_id", body.id);
+
+      if (extras.length > 0) {
+        await admin.from("employee_allowed_branches").insert(
+          extras.map((branch_id) => ({ employee_id: body.id, branch_id })),
+        );
+      }
+    }
+
     const compPatch: Record<string, unknown> = {};
     if (body.baseSalary !== undefined) compPatch.base_salary = body.baseSalary;
     if (body.fixedAllowance !== undefined) compPatch.fixed_allowance = body.fixedAllowance;
@@ -267,6 +305,80 @@ export async function PATCH(request: Request) {
       entityType: "employees",
       entityId: body.id,
       afterData: body,
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return jsonError(err);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const ctx = await requireAuth(request);
+    requireRole(ctx, ["admin"]);
+    const { searchParams } = new URL(request.url);
+    const id = assertUuid(searchParams.get("id") || "", "Employee ID");
+    const admin = createAdminClient();
+
+    const { data: current } = await admin
+      .from("employees")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (!current) {
+      throw new ApiError(404, "EMPLOYEE_NOT_FOUND", "Không tìm thấy nhân sự.");
+    }
+
+    if (current.user_id === ctx.userId) {
+      throw new ApiError(400, "CANNOT_DELETE_SELF", "Không thể tự xóa tài khoản của chính mình.");
+    }
+
+    const [{ count: attCount }, { count: leaveCount }, { count: payCount }] =
+      await Promise.all([
+        admin
+          .from("attendance_records")
+          .select("id", { count: "exact", head: true })
+          .eq("employee_id", id),
+        admin
+          .from("leave_requests")
+          .select("id", { count: "exact", head: true })
+          .eq("employee_id", id),
+        admin
+          .from("payroll_items")
+          .select("id", { count: "exact", head: true })
+          .eq("employee_id", id),
+      ]);
+
+    if ((attCount ?? 0) > 0 || (leaveCount ?? 0) > 0 || (payCount ?? 0) > 0) {
+      throw new ApiError(
+        409,
+        "EMPLOYEE_HAS_HISTORY",
+        "Nhân sự đã phát sinh dữ liệu chấm công/nghỉ phép/bảng lương nên không thể xóa vĩnh viễn; hãy chuyển trạng thái Nghỉ việc hoặc Khóa tài khoản.",
+      );
+    }
+
+    const { error: delEmpErr } = await admin.from("employees").delete().eq("id", id);
+    if (delEmpErr) {
+      throw new ApiError(409, "EMPLOYEE_DELETE_FAILED", delEmpErr.message);
+    }
+
+    if (current.user_id) {
+      await admin.auth.admin.deleteUser(current.user_id as string);
+    }
+
+    await writeAuditLog({
+      actorUserId: ctx.userId,
+      actorRole: ctx.profile.role,
+      action: "EMPLOYEE_DELETE",
+      entityType: "employees",
+      entityId: id,
+      beforeData: {
+        employee_code: current.employee_code,
+        full_name: current.full_name,
+        work_email: current.work_email,
+      },
     });
 
     return NextResponse.json({ ok: true });

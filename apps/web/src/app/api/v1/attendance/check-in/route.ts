@@ -132,23 +132,27 @@ export async function POST(request: Request) {
     let approvalStatus: AttendanceApprovalStatus = "auto_approved";
 
     if (body.mode === "branch") {
-      const { data: allowedRows } = await admin
-        .from("employee_allowed_branches")
-        .select("branch_id")
-        .eq("employee_id", employee.id);
-
-      const allowedIds = Array.from(
-        new Set([
-          employee.primary_branch_id,
-          ...(allowedRows ?? []).map((r) => r.branch_id as string),
-        ]),
-      );
-
-      const { data: branches } = await admin
+      let branchQuery = admin
         .from("branches")
         .select("*")
-        .in("id", allowedIds)
         .eq("is_active", true);
+
+      if (ctx.profile.role !== "admin") {
+        const { data: allowedRows } = await admin
+          .from("employee_allowed_branches")
+          .select("branch_id")
+          .eq("employee_id", employee.id);
+
+        const allowedIds = Array.from(
+          new Set([
+            employee.primary_branch_id,
+            ...(allowedRows ?? []).map((r) => r.branch_id as string),
+          ]),
+        );
+        branchQuery = branchQuery.in("id", allowedIds);
+      }
+
+      const { data: branches } = await branchQuery;
 
       const candidates = (branches ?? []) as Branch[];
       let bestMatch: { branch: Branch; distanceMeters: number } | null = null;

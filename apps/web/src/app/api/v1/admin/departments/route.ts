@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit/logger";
 import { requireAuth, requireRole } from "@/lib/auth/context";
-import { ApiError, jsonError, parseJsonBody } from "@/lib/http/responses";
+import { ApiError, assertUuid, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const deptPatchSchema = adminDepartmentSchema.partial().extend({
@@ -98,6 +98,55 @@ export async function PATCH(request: Request) {
     });
 
     return NextResponse.json({ ok: true, item: updated });
+  } catch (err) {
+    return jsonError(err);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const ctx = await requireAuth(request);
+    requireRole(ctx, ["admin"]);
+    const { searchParams } = new URL(request.url);
+    const id = assertUuid(searchParams.get("id") || "", "Department ID");
+    const admin = createAdminClient();
+
+    const { count: empCount } = await admin
+      .from("employees")
+      .select("id", { count: "exact", head: true })
+      .eq("department_id", id);
+
+    if ((empCount ?? 0) > 0) {
+      throw new ApiError(
+        409,
+        "DEPT_IN_USE",
+        "Phòng ban đang có nhân sự trực thuộc, không thể xóa.",
+      );
+    }
+
+    const { data: existing } = await admin
+      .from("departments")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (!existing) {
+      throw new ApiError(404, "DEPT_NOT_FOUND", "Không tìm thấy phòng ban.");
+    }
+
+    const { error } = await admin.from("departments").delete().eq("id", id);
+    if (error) throw new ApiError(409, "DEPT_DELETE_FAILED", error.message);
+
+    await writeAuditLog({
+      actorUserId: ctx.userId,
+      actorRole: ctx.profile.role,
+      action: "DEPARTMENT_DELETE",
+      entityType: "departments",
+      entityId: id,
+      beforeData: existing,
+    });
+
+    return NextResponse.json({ ok: true });
   } catch (err) {
     return jsonError(err);
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   Branch,
   CompanySettings,
@@ -8,6 +8,7 @@ import type {
   MobileWebPolicy,
   Shift,
 } from "@chamcong/shared";
+import { Pencil, Trash2 } from "lucide-react";
 
 interface HolidayRow {
   id: string;
@@ -22,7 +23,9 @@ export default function AdminOrganizationPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [holidays, setHolidays] = useState<HolidayRow[]>([]);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
+    null,
+  );
 
   // Branch create form
   const [bCode, setBCode] = useState("");
@@ -31,16 +34,25 @@ export default function AdminOrganizationPage() {
   const [bLat, setBLat] = useState("13.9833");
   const [bLng, setBLng] = useState("108.0000");
   const [bRadius, setBRadius] = useState("200");
+  const [bAllowAll, setBAllowAll] = useState(true);
 
-  // Department create form
+  // Branch edit modal
+  const editBranchRef = useRef<HTMLDialogElement>(null);
+  const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
+
+  // Department create + edit
   const [dCode, setDCode] = useState("");
   const [dName, setDName] = useState("");
+  const editDeptRef = useRef<HTMLDialogElement>(null);
+  const [editingDept, setEditingDept] = useState<Department | null>(null);
 
-  // Shift create form
+  // Shift create + edit
   const [sCode, setSCode] = useState("");
   const [sName, setSName] = useState("");
   const [sStart, setSStart] = useState("08:00");
   const [sEnd, setSEnd] = useState("17:30");
+  const editShiftRef = useRef<HTMLDialogElement>(null);
+  const [editingShift, setEditingShift] = useState<Shift | null>(null);
 
   // Holiday create form
   const [hDate, setHDate] = useState("");
@@ -106,8 +118,11 @@ export default function AdminOrganizationPage() {
       }),
     });
     if (res.ok) {
-      setFeedback("Đã lưu chính sách doanh nghiệp.");
+      setFeedback({ type: "ok", text: "Đã lưu chính sách doanh nghiệp." });
       await reload();
+    } else {
+      const j = (await res.json()) as { error?: string };
+      setFeedback({ type: "err", text: j.error || "Không thể lưu chính sách." });
     }
   }
 
@@ -123,14 +138,44 @@ export default function AdminOrganizationPage() {
         latitude: Number(bLat),
         longitude: Number(bLng),
         geofenceRadiusMeters: Number(bRadius),
+        allowAllEmployees: bAllowAll,
       }),
     });
-    if (res.ok) {
+    const j = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && j.ok) {
       setBCode("");
       setBName("");
       setBAddr("");
-      setFeedback("Đã thêm chi nhánh mới.");
+      setFeedback({ type: "ok", text: "Đã thêm chi nhánh mới." });
       await reload();
+    } else {
+      setFeedback({ type: "err", text: j.error || "Không thể thêm chi nhánh." });
+    }
+  }
+
+  async function saveBranchEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingBranch) return;
+    const res = await fetch("/api/v1/admin/branches", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: editingBranch.id,
+        code: editingBranch.code,
+        name: editingBranch.name,
+        address: editingBranch.address,
+        latitude: Number(editingBranch.latitude),
+        longitude: Number(editingBranch.longitude),
+        geofenceRadiusMeters: Number(editingBranch.geofence_radius_meters),
+      }),
+    });
+    const j = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && j.ok) {
+      editBranchRef.current?.close();
+      setFeedback({ type: "ok", text: "Đã cập nhật chi nhánh." });
+      await reload();
+    } else {
+      setFeedback({ type: "err", text: j.error || "Không thể cập nhật chi nhánh." });
     }
   }
 
@@ -143,6 +188,20 @@ export default function AdminOrganizationPage() {
     await reload();
   }
 
+  async function deleteBranch(branch: Branch) {
+    if (!window.confirm(`Xóa chi nhánh "${branch.name}" (${branch.code})?`)) return;
+    const res = await fetch(`/api/v1/admin/branches?id=${branch.id}`, {
+      method: "DELETE",
+    });
+    const j = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && j.ok) {
+      setFeedback({ type: "ok", text: `Đã xóa chi nhánh ${branch.name}.` });
+      await reload();
+    } else {
+      setFeedback({ type: "err", text: j.error || "Không thể xóa chi nhánh." });
+    }
+  }
+
   async function createDepartment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const res = await fetch("/api/v1/admin/departments", {
@@ -150,11 +209,47 @@ export default function AdminOrganizationPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: dCode.trim(), name: dName.trim() }),
     });
-    if (res.ok) {
+    const j = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && j.ok) {
       setDCode("");
       setDName("");
-      setFeedback("Đã thêm phòng ban.");
+      setFeedback({ type: "ok", text: "Đã thêm phòng ban." });
       await reload();
+    } else {
+      setFeedback({ type: "err", text: j.error || "Không thể thêm phòng ban." });
+    }
+  }
+
+  async function saveDeptEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingDept) return;
+    const res = await fetch("/api/v1/admin/departments", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: editingDept.id,
+        code: editingDept.code,
+        name: editingDept.name,
+      }),
+    });
+    if (res.ok) {
+      editDeptRef.current?.close();
+      setFeedback({ type: "ok", text: "Đã cập nhật phòng ban." });
+      await reload();
+    }
+  }
+
+  async function deleteDepartment(dept: Department) {
+    if (!window.confirm(`Xóa phòng ban "${dept.name}" (${dept.code})?`)) return;
+    const res = await fetch(`/api/v1/admin/departments?id=${dept.id}`, {
+      method: "DELETE",
+    });
+    const j = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && j.ok) {
+      setFeedback({ type: "ok", text: `Đã xóa phòng ban ${dept.name}.` });
+      await reload();
+    } else {
+      setFeedback({ type: "err", text: j.error || "Không thể xóa phòng ban." });
     }
   }
 
@@ -170,11 +265,49 @@ export default function AdminOrganizationPage() {
         endTime: sEnd,
       }),
     });
-    if (res.ok) {
+    const j = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && j.ok) {
       setSCode("");
       setSName("");
-      setFeedback("Đã thêm ca làm việc.");
+      setFeedback({ type: "ok", text: "Đã thêm ca làm việc." });
       await reload();
+    } else {
+      setFeedback({ type: "err", text: j.error || "Không thể thêm ca làm." });
+    }
+  }
+
+  async function saveShiftEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingShift) return;
+    const res = await fetch("/api/v1/admin/shifts", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: editingShift.id,
+        code: editingShift.code,
+        name: editingShift.name,
+        startTime: editingShift.start_time.slice(0, 5),
+        endTime: editingShift.end_time.slice(0, 5),
+      }),
+    });
+    if (res.ok) {
+      editShiftRef.current?.close();
+      setFeedback({ type: "ok", text: "Đã cập nhật ca làm việc." });
+      await reload();
+    }
+  }
+
+  async function deleteShift(shift: Shift) {
+    if (!window.confirm(`Xóa ca làm việc "${shift.name}"?`)) return;
+    const res = await fetch(`/api/v1/admin/shifts?id=${shift.id}`, {
+      method: "DELETE",
+    });
+    const j = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && j.ok) {
+      setFeedback({ type: "ok", text: `Đã xóa ca ${shift.name}.` });
+      await reload();
+    } else {
+      setFeedback({ type: "err", text: j.error || "Không thể xóa ca làm." });
     }
   }
 
@@ -185,17 +318,23 @@ export default function AdminOrganizationPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ holidayDate: hDate, name: hName.trim() }),
     });
-    if (res.ok) {
+    const j = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && j.ok) {
       setHDate("");
       setHName("");
-      setFeedback("Đã thêm ngày nghỉ lễ.");
+      setFeedback({ type: "ok", text: "Đã thêm ngày nghỉ lễ." });
       await reload();
+    } else {
+      setFeedback({ type: "err", text: j.error || "Không thể thêm ngày lễ." });
     }
   }
 
   async function deleteHoliday(id: string) {
-    await fetch(`/api/v1/admin/holidays?id=${id}`, { method: "DELETE" });
-    await reload();
+    const res = await fetch(`/api/v1/admin/holidays?id=${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setFeedback({ type: "ok", text: "Đã xóa ngày nghỉ lễ." });
+      await reload();
+    }
   }
 
   return (
@@ -210,8 +349,15 @@ export default function AdminOrganizationPage() {
       </div>
 
       {feedback && (
-        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
-          {feedback}
+        <div
+          role="status"
+          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
+            feedback.type === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : "border-red-200 bg-red-50 text-red-900"
+          }`}
+        >
+          {feedback.text}
         </div>
       )}
 
@@ -329,57 +475,68 @@ export default function AdminOrganizationPage() {
       {/* 2. Chi nhánh */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <h3 className="text-sm font-bold text-slate-900">Chi nhánh &amp; Hàng rào GPS</h3>
-        <form onSubmit={createBranch} className="mt-3 grid gap-2.5 sm:grid-cols-6">
-          <input
-            required
-            placeholder="Mã CN (VD: GL-HQ)"
-            value={bCode}
-            onChange={(e) => setBCode(e.target.value)}
-            className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
-          />
-          <input
-            required
-            placeholder="Tên chi nhánh"
-            value={bName}
-            onChange={(e) => setBName(e.target.value)}
-            className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
-          />
-          <input
-            required
-            placeholder="Địa chỉ"
-            value={bAddr}
-            onChange={(e) => setBAddr(e.target.value)}
-            className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
-          />
-          <input
-            required
-            placeholder="Vĩ độ (Lat)"
-            value={bLat}
-            onChange={(e) => setBLat(e.target.value)}
-            className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
-          />
-          <input
-            required
-            placeholder="Kinh độ (Lng)"
-            value={bLng}
-            onChange={(e) => setBLng(e.target.value)}
-            className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
-          />
-          <div className="flex gap-1.5">
+        <form onSubmit={createBranch} className="mt-3 space-y-2.5">
+          <div className="grid gap-2.5 sm:grid-cols-6">
             <input
               required
-              placeholder="Bán kính (m)"
-              value={bRadius}
-              onChange={(e) => setBRadius(e.target.value)}
-              className="min-h-10 w-24 rounded-lg border border-slate-300 px-2 text-xs"
+              placeholder="Mã CN (VD: GL-HQ)"
+              value={bCode}
+              onChange={(e) => setBCode(e.target.value)}
+              className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
             />
-            <button
-              type="submit"
-              className="min-h-10 flex-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"
-            >
-              Thêm
-            </button>
+            <input
+              required
+              placeholder="Tên chi nhánh"
+              value={bName}
+              onChange={(e) => setBName(e.target.value)}
+              className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
+            />
+            <input
+              required
+              placeholder="Địa chỉ"
+              value={bAddr}
+              onChange={(e) => setBAddr(e.target.value)}
+              className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
+            />
+            <input
+              required
+              placeholder="Vĩ độ (Lat)"
+              value={bLat}
+              onChange={(e) => setBLat(e.target.value)}
+              className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
+            />
+            <input
+              required
+              placeholder="Kinh độ (Lng)"
+              value={bLng}
+              onChange={(e) => setBLng(e.target.value)}
+              className="min-h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
+            />
+            <div className="flex gap-1.5">
+              <input
+                required
+                placeholder="Bán kính (m)"
+                value={bRadius}
+                onChange={(e) => setBRadius(e.target.value)}
+                className="min-h-10 w-24 rounded-lg border border-slate-300 px-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="min-h-10 flex-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"
+              >
+                Thêm
+              </button>
+            </div>
           </div>
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={bAllowAll}
+              onChange={(e) => setBAllowAll(e.target.checked)}
+              className="accent-[#E11D2E]"
+            />
+            Cấp quyền chấm công tại chi nhánh này cho tất cả nhân viên đang hoạt động
+          </label>
         </form>
 
         <div className="mt-3 divide-y divide-slate-100 text-xs">
@@ -394,17 +551,40 @@ export default function AdminOrganizationPage() {
                   {b.geofence_radius_meters}m
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => void toggleBranch(b)}
-                className={`rounded-lg px-3 py-1 font-semibold ${
-                  b.is_active
-                    ? "bg-emerald-50 text-emerald-800"
-                    : "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {b.is_active ? "Đang bật" : "Đang tắt"}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void toggleBranch(b)}
+                  className={`rounded-lg px-3 py-1 font-semibold ${
+                    b.is_active
+                      ? "bg-emerald-50 text-emerald-800"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {b.is_active ? "Đang bật" : "Đang tắt"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingBranch({ ...b });
+                    editBranchRef.current?.showModal();
+                  }}
+                  aria-label={`Sửa ${b.name}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Pencil className="h-3 w-3" aria-hidden="true" />
+                  Sửa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void deleteBranch(b)}
+                  aria-label={`Xóa ${b.name}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 font-semibold text-[#E11D2E] hover:bg-red-50"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                  Xóa
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -435,8 +615,32 @@ export default function AdminOrganizationPage() {
           </form>
           <ul className="mt-3 space-y-1.5 text-xs text-slate-700">
             {departments.map((d) => (
-              <li key={d.id} className="rounded-lg bg-slate-50 px-3 py-2">
-                <strong>{d.code}</strong> — {d.name}
+              <li
+                key={d.id}
+                className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+              >
+                <span>
+                  <strong>{d.code}</strong> — {d.name}
+                </span>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingDept({ ...d });
+                      editDeptRef.current?.showModal();
+                    }}
+                    className="font-semibold text-sky-700 hover:underline"
+                  >
+                    Sửa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void deleteDepartment(d)}
+                    className="font-semibold text-[#E11D2E] hover:underline"
+                  >
+                    Xóa
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -481,8 +685,32 @@ export default function AdminOrganizationPage() {
           </form>
           <ul className="mt-3 space-y-1.5 text-xs text-slate-700">
             {shifts.map((s) => (
-              <li key={s.id} className="rounded-lg bg-slate-50 px-3 py-2">
-                <strong>{s.name}</strong> ({s.start_time.slice(0, 5)} – {s.end_time.slice(0, 5)})
+              <li
+                key={s.id}
+                className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+              >
+                <span>
+                  <strong>{s.name}</strong> ({s.start_time.slice(0, 5)} – {s.end_time.slice(0, 5)})
+                </span>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingShift({ ...s });
+                      editShiftRef.current?.showModal();
+                    }}
+                    className="font-semibold text-sky-700 hover:underline"
+                  >
+                    Sửa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void deleteShift(s)}
+                    className="font-semibold text-[#E11D2E] hover:underline"
+                  >
+                    Xóa
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -530,6 +758,195 @@ export default function AdminOrganizationPage() {
           </ul>
         </section>
       </div>
+
+      {/* Modal sửa Chi nhánh */}
+      <dialog
+        ref={editBranchRef}
+        aria-labelledby="edit-branch-title"
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+      >
+        <h3 id="edit-branch-title" className="text-base font-bold text-slate-900">
+          Chỉnh sửa chi nhánh
+        </h3>
+        {editingBranch && (
+          <form onSubmit={saveBranchEdit} className="mt-4 space-y-3 text-xs">
+            <input
+              required
+              value={editingBranch.code}
+              onChange={(e) => setEditingBranch({ ...editingBranch, code: e.target.value })}
+              placeholder="Mã chi nhánh"
+              className="min-h-10 w-full rounded-lg border border-slate-300 px-3"
+            />
+            <input
+              required
+              value={editingBranch.name}
+              onChange={(e) => setEditingBranch({ ...editingBranch, name: e.target.value })}
+              placeholder="Tên chi nhánh"
+              className="min-h-10 w-full rounded-lg border border-slate-300 px-3"
+            />
+            <input
+              required
+              value={editingBranch.address}
+              onChange={(e) =>
+                setEditingBranch({ ...editingBranch, address: e.target.value })
+              }
+              placeholder="Địa chỉ"
+              className="min-h-10 w-full rounded-lg border border-slate-300 px-3"
+            />
+            <div className="grid grid-cols-3 gap-2">
+              <input
+                required
+                type="number"
+                step="any"
+                value={editingBranch.latitude}
+                onChange={(e) =>
+                  setEditingBranch({ ...editingBranch, latitude: Number(e.target.value) })
+                }
+                className="min-h-10 rounded-lg border border-slate-300 px-2"
+              />
+              <input
+                required
+                type="number"
+                step="any"
+                value={editingBranch.longitude}
+                onChange={(e) =>
+                  setEditingBranch({ ...editingBranch, longitude: Number(e.target.value) })
+                }
+                className="min-h-10 rounded-lg border border-slate-300 px-2"
+              />
+              <input
+                required
+                type="number"
+                value={editingBranch.geofence_radius_meters}
+                onChange={(e) =>
+                  setEditingBranch({
+                    ...editingBranch,
+                    geofence_radius_meters: Number(e.target.value),
+                  })
+                }
+                className="min-h-10 rounded-lg border border-slate-300 px-2"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => editBranchRef.current?.close()}
+                className="min-h-10 rounded-xl border border-slate-300 px-4 font-semibold"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="min-h-10 rounded-xl bg-[#E11D2E] px-4 font-bold text-white"
+              >
+                Lưu thay đổi
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
+
+      {/* Modal sửa Phòng ban */}
+      <dialog
+        ref={editDeptRef}
+        aria-labelledby="edit-dept-title"
+        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+      >
+        <h3 id="edit-dept-title" className="text-base font-bold text-slate-900">
+          Chỉnh sửa phòng ban
+        </h3>
+        {editingDept && (
+          <form onSubmit={saveDeptEdit} className="mt-4 space-y-3 text-xs">
+            <input
+              required
+              value={editingDept.code}
+              onChange={(e) => setEditingDept({ ...editingDept, code: e.target.value })}
+              className="min-h-10 w-full rounded-lg border border-slate-300 px-3"
+            />
+            <input
+              required
+              value={editingDept.name}
+              onChange={(e) => setEditingDept({ ...editingDept, name: e.target.value })}
+              className="min-h-10 w-full rounded-lg border border-slate-300 px-3"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => editDeptRef.current?.close()}
+                className="min-h-10 rounded-xl border border-slate-300 px-4 font-semibold"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="min-h-10 rounded-xl bg-[#E11D2E] px-4 font-bold text-white"
+              >
+                Lưu
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
+
+      {/* Modal sửa Ca làm */}
+      <dialog
+        ref={editShiftRef}
+        aria-labelledby="edit-shift-title"
+        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+      >
+        <h3 id="edit-shift-title" className="text-base font-bold text-slate-900">
+          Chỉnh sửa ca làm việc
+        </h3>
+        {editingShift && (
+          <form onSubmit={saveShiftEdit} className="mt-4 space-y-3 text-xs">
+            <input
+              required
+              value={editingShift.code}
+              onChange={(e) => setEditingShift({ ...editingShift, code: e.target.value })}
+              className="min-h-10 w-full rounded-lg border border-slate-300 px-3"
+            />
+            <input
+              required
+              value={editingShift.name}
+              onChange={(e) => setEditingShift({ ...editingShift, name: e.target.value })}
+              className="min-h-10 w-full rounded-lg border border-slate-300 px-3"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="time"
+                value={editingShift.start_time.slice(0, 5)}
+                onChange={(e) =>
+                  setEditingShift({ ...editingShift, start_time: e.target.value })
+                }
+                className="min-h-10 rounded-lg border border-slate-300 px-2"
+              />
+              <input
+                type="time"
+                value={editingShift.end_time.slice(0, 5)}
+                onChange={(e) =>
+                  setEditingShift({ ...editingShift, end_time: e.target.value })
+                }
+                className="min-h-10 rounded-lg border border-slate-300 px-2"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => editShiftRef.current?.close()}
+                className="min-h-10 rounded-xl border border-slate-300 px-4 font-semibold"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="min-h-10 rounded-xl bg-[#E11D2E] px-4 font-bold text-white"
+              >
+                Lưu
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
     </div>
   );
 }
