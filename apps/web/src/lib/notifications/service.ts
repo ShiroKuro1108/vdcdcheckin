@@ -1,6 +1,19 @@
-import webpush from "web-push";
+import * as webpushNamespace from "web-push";
 import { getServerEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+
+type WebPushApi = Pick<typeof webpushNamespace, "setVapidDetails" | "sendNotification">;
+
+function resolveWebPush(): WebPushApi | null {
+  if (typeof webpushNamespace.setVapidDetails === "function") {
+    return webpushNamespace;
+  }
+  const maybeDefault = (webpushNamespace as { default?: Partial<WebPushApi> }).default;
+  if (maybeDefault && typeof maybeDefault.setVapidDetails === "function" && typeof maybeDefault.sendNotification === "function") {
+    return maybeDefault as WebPushApi;
+  }
+  return null;
+}
 
 export interface NotifyUsersInput {
   recipientUserIds: string[];
@@ -13,20 +26,30 @@ export interface NotifyUsersInput {
 
 let vapidInitialized = false;
 
-function ensureVapidConfigured(): boolean {
+function ensureVapidConfigured(): WebPushApi | null {
   const env = getServerEnv();
   if (!env.webPushServerConfigured) {
-    return false;
+    return null;
+  }
+  const webpush = resolveWebPush();
+  if (!webpush) {
+    console.error("[Notifications] web-push module did not expose setVapidDetails.");
+    return null;
   }
   if (!vapidInitialized) {
-    webpush.setVapidDetails(
-      env.vapidSubject,
-      env.vapidPublicKey,
-      env.vapidPrivateKey,
-    );
-    vapidInitialized = true;
+    try {
+      webpush.setVapidDetails(
+        env.vapidSubject,
+        env.vapidPublicKey,
+        env.vapidPrivateKey,
+      );
+      vapidInitialized = true;
+    } catch (err) {
+      console.error("[Notifications] Failed to configure VAPID details:", err);
+      return null;
+    }
   }
-  return true;
+  return webpush;
 }
 
 export async function notifyUsers(input: NotifyUsersInput): Promise<void> {
@@ -51,7 +74,8 @@ export async function notifyUsers(input: NotifyUsersInput): Promise<void> {
   }
 
   // 2. Gửi Web Push (VAPID) tới các thiết bị đã đăng ký
-  if (!ensureVapidConfigured()) {
+  const webpush = ensureVapidConfigured();
+  if (!webpush) {
     return;
   }
 
