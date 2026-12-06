@@ -284,7 +284,7 @@ export default function MobileCheckInPage() {
               <span className="w-9" />
               <p className="text-sm font-semibold text-white/95">Chấm công</p>
               <Link
-                href="/m/notifications"
+                href="/employee/notifications"
                 aria-label="Thông báo"
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
               >
@@ -388,7 +388,7 @@ export default function MobileCheckInPage() {
             </button>
             <p className="text-sm font-semibold text-white/95">Chấm công</p>
             <Link
-              href="/m/notifications"
+              href="/employee/notifications"
               aria-label="Thông báo"
               className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
             >

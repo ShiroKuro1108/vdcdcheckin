@@ -41,7 +41,7 @@ export function SuperadminShell({ children }: { children: React.ReactNode }) {
     setLoggingOut(true);
     try {
       await fetch("/api/v1/auth/logout", { method: "POST" });
-      router.replace("/m/login");
+      router.replace("/login");
       router.refresh();
     } finally {
       setLoggingOut(false);
@@ -93,8 +93,8 @@ export function SuperadminShell({ children }: { children: React.ReactNode }) {
               </Link>
             ) : (
               <Link
-                href="/m"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#dc2626] px-5 text-sm font-semibold text-white hover:bg-[#b91c1c]"
+                href="/employee"
+                className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[#dc2626] px-5 text-sm font-semibold text-white hover:bg-[#b91c1c]"
               >
                 <Smartphone className="h-4 w-4" aria-hidden="true" />
                 Về cổng Nhân viên
@@ -172,7 +172,7 @@ export function SuperadminShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex gap-2">
             <Link
-              href="/m"
+              href="/employee"
               className="inline-flex min-h-9 flex-1 items-center justify-center rounded-xl border border-slate-700 px-2.5 text-xs font-semibold text-slate-200 hover:bg-slate-900"
             >
               Cổng Nhân viên

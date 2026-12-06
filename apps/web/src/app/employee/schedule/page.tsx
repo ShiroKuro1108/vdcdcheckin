@@ -314,11 +314,10 @@ export default function MobileHistoryPage() {
             <button
               type="button"
               onClick={() => setViewMode("calendar")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                viewMode === "calendar"
-                  ? "border border-[#d71920]/40 bg-[#fef2f2] text-[#d71920]"
-                  : "text-slate-600 hover:bg-slate-50"
-              }`}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${viewMode === "calendar"
+                ? "border border-[#d71920]/40 bg-[#fef2f2] text-[#d71920]"
+                : "text-slate-600 hover:bg-slate-50"
+                }`}
             >
               <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
               Lịch tháng
@@ -326,11 +325,10 @@ export default function MobileHistoryPage() {
             <button
               type="button"
               onClick={() => setViewMode("list")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                viewMode === "list"
-                  ? "border border-[#d71920]/40 bg-[#fef2f2] text-[#d71920]"
-                  : "text-slate-600 hover:bg-slate-50"
-              }`}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${viewMode === "list"
+                ? "border border-[#d71920]/40 bg-[#fef2f2] text-[#d71920]"
+                : "text-slate-600 hover:bg-slate-50"
+                }`}
             >
               <List className="h-3.5 w-3.5" aria-hidden="true" />
               Danh sách ({records.length})
@@ -383,18 +381,16 @@ export default function MobileHistoryPage() {
                               photoDialogRef.current?.showModal();
                             }
                           }}
-                          className={`relative flex min-h-24 flex-col justify-between rounded-xl border p-2.5 text-left transition-colors ${
-                            isSunday && !rec
-                              ? "border-rose-200 border-l-4 border-l-orange-500 bg-rose-50/60"
-                              : "border-slate-200/80 border-l-4 border-l-emerald-500 bg-white hover:bg-slate-50/70"
-                          }`}
+                          className={`relative flex min-h-24 flex-col justify-between rounded-xl border p-2.5 text-left transition-colors ${isSunday && !rec
+                            ? "border-rose-200 border-l-4 border-l-orange-500 bg-rose-50/60"
+                            : "border-slate-200/80 border-l-4 border-l-emerald-500 bg-white hover:bg-slate-50/70"
+                            }`}
                         >
                           <div className="flex w-full items-start justify-between gap-1">
                             <div>
                               <p
-                                className={`text-xs font-bold ${
-                                  isSunday && !rec ? "text-[#d71920]" : "text-emerald-700"
-                                }`}
+                                className={`text-xs font-bold ${isSunday && !rec ? "text-[#d71920]" : "text-emerald-700"
+                                  }`}
                               >
                                 {isSunday && !rec ? "Nghỉ" : "Làm việc"}
                               </p>
@@ -534,10 +530,10 @@ export default function MobileHistoryPage() {
                             setWorkDate(adj.work_date);
                             setAdjType(
                               adj.adjustment_type as
-                                | "forgot_check_in"
-                                | "forgot_check_out"
-                                | "location_issue"
-                                | "other",
+                              | "forgot_check_in"
+                              | "forgot_check_out"
+                              | "location_issue"
+                              | "other",
                             );
                             setReason(adj.reason);
                             setMessage(null);
@@ -641,10 +637,10 @@ export default function MobileHistoryPage() {
               onChange={(e) =>
                 setAdjType(
                   e.target.value as
-                    | "forgot_check_in"
-                    | "forgot_check_out"
-                    | "location_issue"
-                    | "other",
+                  | "forgot_check_in"
+                  | "forgot_check_out"
+                  | "location_issue"
+                  | "other",
                 )
               }
             >

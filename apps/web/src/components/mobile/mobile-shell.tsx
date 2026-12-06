@@ -135,7 +135,7 @@ export function MobileShell({
     setLoggingOut(true);
     try {
       await fetch("/api/v1/auth/logout", { method: "POST" });
-      router.replace("/m/login");
+      router.replace("/login");
       router.refresh();
     } finally {
       setLoggingOut(false);
@@ -144,83 +144,96 @@ export function MobileShell({
 
   const desktopNavItems = [
     {
-      href: "/m",
+      href: "/employee",
       label: "Chấm công",
       icon: Home,
-      active: pathname === "/m" || pathname.startsWith("/m/checkin"),
+      active: pathname === "/employee" || pathname.startsWith("/employee/checkin"),
     },
     {
-      href: "/m/history",
+      href: "/employee/schedule",
       label: "Lịch làm việc",
       icon: CalendarDays,
-      active: pathname.startsWith("/m/history"),
+      active: pathname.startsWith("/employee/schedule"),
     },
     {
-      href: "/m/leaves?tab=leave",
+      href: "/employee/leave-requests",
       label: "Đơn xin nghỉ",
       icon: FilePlus2,
-      active: pathname.startsWith("/m/leaves") && (!activeSubTab || activeSubTab === "leave"),
+      active:
+        pathname.startsWith("/employee/leave-requests") ||
+        (pathname.startsWith("/employee/requests") && (!activeSubTab || activeSubTab === "leave")),
     },
     {
-      href: "/m/leaves?tab=wfh",
+      href: "/employee/online-requests",
       label: "Đơn đăng ký làm online",
       icon: Laptop,
-      active: pathname.startsWith("/m/leaves") && activeSubTab === "wfh",
+      active: pathname.startsWith("/employee/online-requests"),
     },
     {
-      href: "/m/leaves?tab=overtime",
+      href: "/employee/overtimes",
       label: "Đơn đăng ký tăng ca",
       icon: Clock,
-      active: pathname.startsWith("/m/leaves") && activeSubTab === "overtime",
+      active: pathname.startsWith("/employee/overtimes"),
     },
     {
-      href: "/m/leaves?tab=explanation",
+      href: "/employee/explanations",
       label: "Đơn giải trình",
       icon: FileCheck2,
-      active: pathname.startsWith("/m/leaves") && activeSubTab === "explanation",
+      active: pathname.startsWith("/employee/explanations"),
     },
     {
-      href: "/m/payroll",
+      href: "/employee/payroll",
       label: "Phiếu lương",
       icon: FileSpreadsheet,
-      active: pathname.startsWith("/m/payroll"),
+      active: pathname.startsWith("/employee/payroll"),
     },
     {
-      href: "/m/profile",
+      href: "/employee/profile",
       label: "Tài khoản cá nhân",
       icon: UserRound,
-      active: pathname.startsWith("/m/profile"),
+      active: pathname.startsWith("/employee/profile"),
     },
   ];
 
   const mobileTabs = [
-    { href: "/m", label: "Trang chủ", icon: Home, active: pathname === "/m", center: false },
     {
-      href: "/m/leaves",
-      label: "Đơn từ",
-      icon: FilePlus2,
-      active: pathname.startsWith("/m/leaves"),
+      href: "/employee",
+      label: "Trang chủ",
+      icon: Home,
+      active: pathname === "/employee",
       center: false,
     },
     {
-      href: "/m/checkin",
+      href: "/employee/requests",
+      label: "Đơn từ",
+      icon: FilePlus2,
+      active:
+        pathname.startsWith("/employee/requests") ||
+        pathname.startsWith("/employee/leave-requests") ||
+        pathname.startsWith("/employee/online-requests") ||
+        pathname.startsWith("/employee/overtimes") ||
+        pathname.startsWith("/employee/explanations"),
+      center: false,
+    },
+    {
+      href: "/employee/checkin",
       label: "Chấm công",
       icon: CheckCircle2,
-      active: pathname.startsWith("/m/checkin"),
+      active: pathname.startsWith("/employee/checkin"),
       center: true,
     },
     {
-      href: "/m/notifications",
+      href: "/employee/notifications",
       label: "Thông báo",
       icon: Bell,
-      active: pathname.startsWith("/m/notifications"),
+      active: pathname.startsWith("/employee/notifications"),
       center: false,
     },
     {
-      href: "/m/profile",
+      href: "/employee/profile",
       label: "Tài khoản",
       icon: UserRound,
-      active: pathname.startsWith("/m/profile"),
+      active: pathname.startsWith("/employee/profile"),
       center: false,
     },
   ];
@@ -293,7 +306,7 @@ export function MobileShell({
           <div className="flex items-center gap-3 text-xs">
             <PanelLeft className="h-4 w-4 text-slate-400" aria-hidden="true" />
             <div className="flex items-center gap-1.5 text-slate-500">
-              <Link href="/m" className="hover:text-slate-900">
+              <Link href="/employee" className="hover:text-slate-900">
                 Chấm công
               </Link>
               <span>/</span>
@@ -357,7 +370,7 @@ export function MobileShell({
               <h1 className="truncate text-base font-bold text-white">{breadcrumb}</h1>
             </div>
             <Link
-              href="/m/notifications"
+              href="/employee/notifications"
               aria-label="Thông báo"
               className="relative flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white"
             >
@@ -409,7 +422,7 @@ export function MobileShell({
             >
               <div className="relative">
                 <Icon className="h-5 w-5" aria-hidden="true" />
-                {tab.href === "/m/notifications" && unreadCount > 0 && (
+                {tab.href === "/employee/notifications" && unreadCount > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#d71920]" />
                 )}
               </div>

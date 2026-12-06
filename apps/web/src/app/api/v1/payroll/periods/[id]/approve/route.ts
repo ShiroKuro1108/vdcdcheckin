@@ -62,7 +62,7 @@ export async function POST(
       eventType: "PAYROLL_PUBLISHED",
       title: `Đã phát hành bảng lương: ${period.title}`,
       body: "Bạn có thể xem chi tiết công – lương và xuất phiếu lương PDF/XLSX/CSV ngay trên Mobile Web.",
-      targetUrl: "/m#bang-luong",
+      targetUrl: "/employee/payroll",
       metadata: { payrollPeriodId: id },
     });
 

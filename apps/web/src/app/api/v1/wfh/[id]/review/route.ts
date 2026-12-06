@@ -62,7 +62,7 @@ export async function POST(
         eventType: "WFH_DECIDED",
         title: body.decision === "approved" ? "Đơn WFH đã được duyệt" : "Đơn WFH bị từ chối",
         body: `Ngày ${wfh.work_date}: ${body.reviewNote}`,
-        targetUrl: "/m",
+        targetUrl: "/employee/online-requests",
       });
     }
 

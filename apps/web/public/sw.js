@@ -13,7 +13,7 @@ self.addEventListener("push", (event) => {
   let payload = {
     title: "Thông báo Chấm Công",
     body: "Bạn có cập nhật mới từ hệ thống.",
-    url: "/m",
+    url: "/employee",
   };
 
   try {
@@ -28,14 +28,14 @@ self.addEventListener("push", (event) => {
       body: payload.body,
       icon: "/icons/icon-192.svg",
       badge: "/icons/icon-192.svg",
-      data: { url: payload.url || "/m" },
+      data: { url: payload.url || "/employee" },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || "/m";
+  const targetUrl = (event.notification.data && event.notification.data.url) || "/employee";
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {

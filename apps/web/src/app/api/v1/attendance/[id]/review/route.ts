@@ -75,7 +75,7 @@ export async function POST(
             ? "Bản ghi chấm công hiện trường đã được duyệt"
             : "Bản ghi chấm công hiện trường bị từ chối",
         body: `Ngày ${record.work_date}: ${body.reviewNote}`,
-        targetUrl: "/m",
+        targetUrl: "/employee",
       });
     }
 

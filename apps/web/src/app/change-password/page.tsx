@@ -43,7 +43,7 @@ export default function ChangePasswordPage() {
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
     } else {
-      router.push("/m/profile");
+      router.push("/employee/profile");
     }
   }
 

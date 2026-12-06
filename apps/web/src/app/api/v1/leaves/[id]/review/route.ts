@@ -161,7 +161,7 @@ export async function POST(
           body.decision === "approved"
             ? `Đơn nghỉ (${leave.start_date} - ${leave.end_date}) đã được duyệt.`
             : `Lý do: ${body.rejectionReason}`,
-        targetUrl: "/m",
+        targetUrl: "/employee/leave-requests",
       });
     }
 

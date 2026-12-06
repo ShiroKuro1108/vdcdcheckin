@@ -99,7 +99,7 @@ export async function POST(
           body.decision === "approved"
             ? `Phiếu OT ngày ${ot.work_date} đã được duyệt ${approvedHours} giờ và sẽ tính vào bảng lương.`
             : `Phiếu OT ngày ${ot.work_date} bị từ chối: ${body.reviewNote || "Không đạt yêu cầu"}.`,
-        targetUrl: "/m/leaves",
+        targetUrl: "/employee/overtimes",
       });
     }
 

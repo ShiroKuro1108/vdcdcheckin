@@ -778,13 +778,13 @@ export function CheckInPanel({
           </p>
           <div className="mt-4 flex justify-center gap-2">
             <Link
-              href="/m/history"
+              href="/employee/schedule"
               className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50"
             >
               Xem lịch
             </Link>
             <Link
-              href="/m/leaves?tab=overtime"
+              href="/employee/overtimes"
               className="inline-flex min-h-11 items-center rounded-xl bg-[#d71920] px-4 text-xs font-semibold text-white hover:bg-[#b91c1c]"
             >
               Đăng ký OT

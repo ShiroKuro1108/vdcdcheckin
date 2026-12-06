@@ -1,7 +1,7 @@
-"use client";
+﻿"use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type {
   LeaveDurationType,
   LeaveRequestRecord,
@@ -44,7 +44,14 @@ import {
 } from "@/components/ui";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
 
-type RequestTab = "leave" | "overtime" | "wfh" | "explanation";
+export type RequestTab = "leave" | "overtime" | "wfh" | "explanation";
+
+const TAB_ROUTE: Record<RequestTab, string> = {
+  leave: "/employee/leave-requests",
+  wfh: "/employee/online-requests",
+  overtime: "/employee/overtimes",
+  explanation: "/employee/explanations",
+};
 
 interface LeaveView extends LeaveRequestRecord {
   created_at?: string;
@@ -155,15 +162,17 @@ function formatCreatedAt(iso: string | null | undefined) {
   })}`;
 }
 
-function LeavesPageContent() {
+export function EmployeeRequestsView({
+  initialTab,
+  showMobileMenu = false,
+}: {
+  initialTab: RequestTab;
+  showMobileMenu?: boolean;
+}) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const session = useMobileSession();
-  const urlTab = searchParams.get("tab");
-  const isValidTab =
-    urlTab === "leave" || urlTab === "overtime" || urlTab === "wfh" || urlTab === "explanation";
-  const activeTab: RequestTab = isValidTab ? urlTab : "leave";
-  const mobileMenuOpen = !isValidTab;
+  const activeTab: RequestTab = initialTab;
+  const mobileMenuOpen = showMobileMenu;
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("all");
   const [showFilters, setShowFilters] = useState(false);
 
@@ -515,7 +524,7 @@ function LeavesPageContent() {
           <div className="space-y-3 px-3.5 pt-4 pb-6">
             <button
               type="button"
-              onClick={() => router.push("/m/leaves?tab=explanation")}
+              onClick={() => router.push(TAB_ROUTE.explanation)}
               className="flex w-full items-center justify-between rounded-2xl border border-slate-100 bg-white px-4 py-4 text-left shadow-xs transition-colors hover:bg-slate-50"
             >
               <div className="flex items-center gap-3.5">
@@ -559,7 +568,7 @@ function LeavesPageContent() {
                   <button
                     key={item.tab}
                     type="button"
-                    onClick={() => router.push(`/m/leaves?tab=${item.tab}`)}
+                    onClick={() => router.push(TAB_ROUTE[item.tab])}
                     className="flex w-full items-center justify-between px-4 py-4 text-left transition-colors hover:bg-slate-50"
                   >
                     <div className="flex items-center gap-3.5">
@@ -588,7 +597,7 @@ function LeavesPageContent() {
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => router.push("/m/leaves")}
+              onClick={() => router.push("/employee/requests")}
               className="inline-flex h-9 items-center gap-1 rounded-xl bg-white/15 px-2.5 text-xs font-semibold text-white"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -648,7 +657,7 @@ function LeavesPageContent() {
             <button
               key={tab}
               type="button"
-              onClick={() => router.push(`/m/leaves?tab=${tab}`)}
+              onClick={() => router.push(TAB_ROUTE[tab])}
               className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
                 activeTab === tab
                   ? "bg-[#fef2f2] text-[#d71920]"
@@ -1346,19 +1355,5 @@ function LeavesPageContent() {
         onConfirm={handleConfirmWithdrawLeave}
       />
     </MobileShell>
-  );
-}
-
-export default function MobileLeavesPage() {
-  return (
-    <Suspense
-      fallback={
-        <MobileShell breadcrumb="Chấm công / Đơn từ">
-          <LoadingState label="Đang tải đơn từ..." />
-        </MobileShell>
-      }
-    >
-      <LeavesPageContent />
-    </Suspense>
   );
 }

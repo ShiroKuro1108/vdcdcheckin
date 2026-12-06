@@ -38,7 +38,7 @@ export function useMobileSession(): MobileSessionState {
       try {
         const res = await fetch("/api/v1/auth/me");
         if (res.status === 401) {
-          router.replace("/m/login");
+          router.replace("/login");
           return;
         }
 
@@ -53,7 +53,7 @@ export function useMobileSession(): MobileSessionState {
         };
 
         if (data.code === "MUST_CHANGE_PASSWORD" || data.profile?.must_change_password) {
-          router.replace("/m/change-password");
+          router.replace("/change-password");
           return;
         }
 

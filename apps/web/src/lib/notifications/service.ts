@@ -64,7 +64,7 @@ export async function notifyUsers(input: NotifyUsersInput): Promise<void> {
     event_type: input.eventType,
     title: input.title,
     body: input.body,
-    target_url: input.targetUrl ?? "/m",
+    target_url: input.targetUrl ?? "/employee",
     metadata: input.metadata ?? {},
   }));
 
@@ -92,7 +92,7 @@ export async function notifyUsers(input: NotifyUsersInput): Promise<void> {
   const payload = JSON.stringify({
     title: input.title,
     body: input.body,
-    url: input.targetUrl ?? "/m",
+    url: input.targetUrl ?? "/employee",
     eventType: input.eventType,
   });
 

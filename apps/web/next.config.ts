@@ -6,6 +6,43 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/v1/payroll/periods/[id]/export": ["./assets/fonts/**"],
   },
+  async redirects() {
+    return [
+      { source: "/m", destination: "/employee", permanent: false },
+      { source: "/m/login", destination: "/login", permanent: false },
+      { source: "/m/change-password", destination: "/change-password", permanent: false },
+      { source: "/m/checkin", destination: "/employee/checkin", permanent: false },
+      { source: "/m/history", destination: "/employee/schedule", permanent: false },
+      { source: "/m/payroll", destination: "/employee/payroll", permanent: false },
+      { source: "/m/notifications", destination: "/employee/notifications", permanent: false },
+      { source: "/m/profile", destination: "/employee/profile", permanent: false },
+      {
+        source: "/m/leaves",
+        has: [{ type: "query", key: "tab", value: "leave" }],
+        destination: "/employee/leave-requests",
+        permanent: false,
+      },
+      {
+        source: "/m/leaves",
+        has: [{ type: "query", key: "tab", value: "wfh" }],
+        destination: "/employee/online-requests",
+        permanent: false,
+      },
+      {
+        source: "/m/leaves",
+        has: [{ type: "query", key: "tab", value: "overtime" }],
+        destination: "/employee/overtimes",
+        permanent: false,
+      },
+      {
+        source: "/m/leaves",
+        has: [{ type: "query", key: "tab", value: "explanation" }],
+        destination: "/employee/explanations",
+        permanent: false,
+      },
+      { source: "/m/leaves", destination: "/employee/requests", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

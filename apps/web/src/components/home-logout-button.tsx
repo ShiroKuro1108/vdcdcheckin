@@ -13,7 +13,7 @@ export function HomeLogoutButton() {
     setLoading(true);
     try {
       await fetch("/api/v1/auth/logout", { method: "POST" });
-      router.replace("/m/login");
+      router.replace("/login");
       router.refresh();
     } finally {
       setLoading(false);

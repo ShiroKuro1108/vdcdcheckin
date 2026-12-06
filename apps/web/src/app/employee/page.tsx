@@ -417,7 +417,7 @@ export default function EmployeeHomePage() {
             </div>
 
             <Link
-              href="/m/notifications"
+              href="/employee/notifications"
               aria-label="Thông báo"
               className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
             >
@@ -437,7 +437,7 @@ export default function EmployeeHomePage() {
             </div>
 
             <Link
-              href="/m/checkin"
+              href="/employee/checkin"
               className="rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-semibold text-white backdrop-blur-xs hover:bg-white/25"
             >
               {isSessionOpen
@@ -488,49 +488,49 @@ export default function EmployeeHomePage() {
             <div className="grid grid-cols-4 gap-y-4">
               {[
                 {
-                  href: "/m/leaves?tab=leave",
+                  href: "/employee/leave-requests",
                   label: "Đơn xin nghỉ",
                   icon: Calendar,
                   bg: "bg-emerald-50 text-emerald-600",
                 },
                 {
-                  href: "/m/leaves?tab=explanation",
+                  href: "/employee/explanations",
                   label: "Giải trình",
                   icon: MessageSquareText,
                   bg: "bg-red-50 text-[#d71920]",
                 },
                 {
-                  href: "/m/leaves?tab=overtime",
+                  href: "/employee/overtimes",
                   label: "Tăng ca",
                   icon: Timer,
                   bg: "bg-amber-50 text-amber-600",
                 },
                 {
-                  href: "/m/history",
+                  href: "/employee/schedule",
                   label: "Lịch",
                   icon: CalendarDays,
                   bg: "bg-rose-50 text-[#d71920]",
                 },
                 {
-                  href: "/m/leaves?tab=wfh",
+                  href: "/employee/online-requests",
                   label: "Làm online",
                   icon: Laptop,
                   bg: "bg-sky-50 text-sky-600",
                 },
                 {
-                  href: "/m/payroll",
+                  href: "/employee/payroll",
                   label: "Phiếu lương",
                   icon: Wallet,
                   bg: "bg-violet-50 text-violet-600",
                 },
                 {
-                  href: "/m/checkin",
+                  href: "/employee/checkin",
                   label: "Hiện trường",
                   icon: MapPin,
                   bg: "bg-orange-50 text-orange-600",
                 },
                 {
-                  href: "/m/profile",
+                  href: "/employee/profile",
                   label: "Tài khoản",
                   icon: FileText,
                   bg: "bg-slate-100 text-slate-700",
@@ -576,7 +576,7 @@ export default function EmployeeHomePage() {
           <div>
             <div className="mb-2 flex items-center justify-between px-0.5">
               <h2 className="text-sm font-bold text-slate-900">Tuần này</h2>
-              <Link href="/m/history" className="text-xs font-semibold text-[#d71920]">
+              <Link href="/employee/schedule" className="text-xs font-semibold text-[#d71920]">
                 Xem lịch
               </Link>
             </div>

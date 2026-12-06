@@ -34,7 +34,7 @@ function getVietnameseTodayLabel(): string {
 export default async function HomePage() {
   const env = getServerEnv();
   if (!env.supabaseConfigured || !env.supabaseAdminConfigured) {
-    redirect("/m/login");
+    redirect("/login");
   }
 
   const supabase = await createClient();
@@ -43,7 +43,7 @@ export default async function HomePage() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/m/login");
+    redirect("/login");
   }
 
   const admin = createAdminClient();
@@ -67,16 +67,16 @@ export default async function HomePage() {
   ]);
 
   if (!profile || !profile.is_active) {
-    redirect("/m/login");
+    redirect("/login");
   }
 
   if (profile.must_change_password) {
-    redirect("/m/change-password");
+    redirect("/change-password");
   }
 
   const allPortals = [
     {
-      href: "/m",
+      href: "/employee",
       roles: ["employee", "manager", "admin", "superadmin"],
       title: "Chấm công",
       description:

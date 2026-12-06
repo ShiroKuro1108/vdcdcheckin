@@ -2,7 +2,7 @@
   "name": "Chấm Công Doanh Nghiệp",
   "short_name": "Chấm Công",
   "description": "Hệ thống chấm công GPS, hiện trường, nghỉ phép và bảng lương đa chi nhánh",
-  "start_url": "/m",
+  "start_url": "/employee",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

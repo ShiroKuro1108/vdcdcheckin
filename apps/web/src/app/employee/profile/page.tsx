@@ -101,7 +101,7 @@ export default function MobileProfilePage() {
             <span className="w-9" />
             <p className="text-sm font-semibold text-white/95">Tài khoản</p>
             <Link
-              href="/m/notifications"
+              href="/employee/notifications"
               aria-label="Thông báo"
               className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
             >
@@ -144,7 +144,7 @@ export default function MobileProfilePage() {
             </p>
             <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-xs">
               <Link
-                href="/m/change-password"
+                href="/change-password"
                 className="flex items-center justify-between px-4 py-3.5 hover:bg-slate-50"
               >
                 <div className="flex items-center gap-3">
@@ -305,7 +305,7 @@ export default function MobileProfilePage() {
               {pushFeedback && <AlertBanner tone="info" message={pushFeedback} />}
               <div className="flex flex-wrap gap-2">
                 <Link
-                  href="/m/change-password"
+                  href="/change-password"
                   className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                 >
                   <KeyRound className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />

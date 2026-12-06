@@ -112,7 +112,7 @@ export async function POST(request: Request) {
             eventType: "AUTO_CHECKOUT",
             title: "Hệ thống đã tự động đóng ca cuối ngày",
             body: `Phiên ngày ${rec.work_date} đã được tự động đóng ca. Vui lòng gửi giải trình nếu bạn quên Check-out.`,
-            targetUrl: "/m",
+            targetUrl: "/employee/explanations",
           });
         }
       }

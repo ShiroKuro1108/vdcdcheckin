@@ -30,7 +30,7 @@ export default function MobileLoginPage() {
           profile?: { must_change_password?: boolean };
         };
         if (data.code === "MUST_CHANGE_PASSWORD" || data.profile?.must_change_password) {
-          router.replace("/m/change-password");
+          router.replace("/change-password");
           return;
         }
         if (data.ok) {
@@ -71,7 +71,7 @@ export default function MobileLoginPage() {
       }
 
       if (data.user?.mustChangePassword) {
-        router.replace("/m/change-password");
+        router.replace("/change-password");
       } else {
         router.replace("/");
       }

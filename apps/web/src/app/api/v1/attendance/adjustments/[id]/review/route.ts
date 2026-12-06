@@ -149,7 +149,7 @@ export async function POST(
             ? "Giải trình công đã được duyệt"
             : "Giải trình công bị từ chối",
         body: `Ngày ${adj.work_date}: ${body.reviewNote}`,
-        targetUrl: "/m",
+        targetUrl: "/employee/explanations",
       });
     }
 
