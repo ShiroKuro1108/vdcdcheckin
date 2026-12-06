@@ -324,6 +324,20 @@ export async function PATCH(request: Request) {
       if (body.primaryBranchId !== undefined) {
         requireBranchAccess(ctx, body.primaryBranchId);
       }
+      if (body.departmentId !== undefined) {
+        const { data: deptRow } = await admin
+          .from("departments")
+          .select("branch_id")
+          .eq("id", body.departmentId)
+          .maybeSingle();
+        if (deptRow?.branch_id && !ctx.adminBranchIds.includes(deptRow.branch_id)) {
+          throw new ApiError(
+            403,
+            "BRANCH_FORBIDDEN",
+            "Phòng ban được chọn thuộc chi nhánh khác.",
+          );
+        }
+      }
       if (body.allowedBranchIds !== undefined) {
         const invalidExtra = body.allowedBranchIds.find(
           (bid) => !ctx.adminBranchIds.includes(bid),

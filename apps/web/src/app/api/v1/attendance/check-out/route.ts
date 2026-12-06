@@ -6,7 +6,7 @@ import {
   resolveShiftByIdWithBranch,
 } from "@/lib/attendance/helpers";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { requireAuth, requireEmployee } from "@/lib/auth/context";
+import { isOwnedEmployeePhotoPath, requireAuth, requireEmployee } from "@/lib/auth/context";
 import { reverseGeocodeNominatim } from "@/lib/geocoding/nominatim";
 import { ApiError, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     const admin = createAdminClient();
     const settings = await getCompanySettings();
 
-    if (body.photoPath && !body.photoPath.startsWith(`${employee.id}/`)) {
+    if (body.photoPath && !isOwnedEmployeePhotoPath(body.photoPath, employee.id)) {
       throw new ApiError(403, "INVALID_PHOTO_OWNER", "Đường dẫn ảnh không hợp lệ.");
     }
 

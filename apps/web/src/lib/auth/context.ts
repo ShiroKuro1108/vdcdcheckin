@@ -241,6 +241,24 @@ export async function canManageEmployee(
   );
 }
 
+export function isOwnedEmployeePhotoPath(
+  photoPath: string | null | undefined,
+  employeeId: string,
+): boolean {
+  if (!photoPath || !employeeId) return false;
+  if (
+    photoPath.includes("..") ||
+    photoPath.includes("\\") ||
+    photoPath.includes("//") ||
+    photoPath.includes("\0")
+  ) {
+    return false;
+  }
+  const safePattern = /^[0-9a-f-]{36}\/\d{4}-\d{2}-\d{2}\/[A-Za-z0-9_.-]+$/i;
+  if (!safePattern.test(photoPath)) return false;
+  return photoPath.startsWith(`${employeeId}/`);
+}
+
 export async function canViewEmployeePayroll(
   ctx: AuthContext,
   targetEmployeeId: string,

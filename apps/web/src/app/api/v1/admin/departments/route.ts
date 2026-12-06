@@ -24,7 +24,10 @@ export async function GET(request: Request) {
         return NextResponse.json({ ok: true, items: [] });
       }
       query = query.in("branch_id", ctx.adminBranchIds);
-    } else if ((ctx.profile.role === "employee" || ctx.profile.role === "manager") && ctx.employee) {
+    } else if (ctx.profile.role === "employee" || ctx.profile.role === "manager") {
+      if (!ctx.employee) {
+        return NextResponse.json({ ok: true, items: [] });
+      }
       query = query.or(`branch_id.is.null,branch_id.eq.${ctx.employee.primary_branch_id}`);
     }
 

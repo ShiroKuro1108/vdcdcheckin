@@ -28,7 +28,10 @@ export async function GET(request: Request) {
       .order("created_at", { ascending: false })
       .limit(200);
 
-    if (ctx.profile.role === "employee" && ctx.employee) {
+    if (ctx.profile.role === "employee") {
+      if (!ctx.employee) {
+        return NextResponse.json({ ok: true, items: [] });
+      }
       query = query.eq("employee_id", ctx.employee.id);
     }
 
@@ -38,8 +41,11 @@ export async function GET(request: Request) {
     }
 
     const items = (data ?? []).filter((row) => {
-      if (ctx.profile.role === "superadmin" || ctx.profile.role === "employee") {
+      if (ctx.profile.role === "superadmin") {
         return true;
+      }
+      if (ctx.profile.role === "employee") {
+        return Boolean(ctx.employee && row.employee_id === ctx.employee.id);
       }
       const emp = row.employees as {
         id: string;

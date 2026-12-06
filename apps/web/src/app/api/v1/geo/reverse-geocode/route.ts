@@ -1,39 +1,23 @@
 import { reverseGeocodeRequestSchema } from "@chamcong/shared";
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/auth/context";
 import { reverseGeocodeNominatim } from "@/lib/geocoding/nominatim";
+import { jsonError, parseJsonBody } from "@/lib/http/responses";
 
 export async function POST(request: Request) {
-  let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Dữ liệu JSON không hợp lệ." },
-      { status: 400 },
-    );
+    await requireAuth(request);
+    const parsed = await parseJsonBody(request, reverseGeocodeRequestSchema);
+
+    const result = await reverseGeocodeNominatim(parsed.latitude, parsed.longitude);
+
+    return NextResponse.json({
+      ok: true,
+      ...result,
+      latitude: parsed.latitude,
+      longitude: parsed.longitude,
+    });
+  } catch (err) {
+    return jsonError(err);
   }
-
-  const parsed = reverseGeocodeRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        error: "Tọa độ GPS không hợp lệ.",
-        details: parsed.error.flatten(),
-      },
-      { status: 400 },
-    );
-  }
-
-  const result = await reverseGeocodeNominatim(
-    parsed.data.latitude,
-    parsed.data.longitude,
-  );
-
-  return NextResponse.json({
-    ok: true,
-    ...result,
-    latitude: parsed.data.latitude,
-    longitude: parsed.data.longitude,
-  });
 }
-

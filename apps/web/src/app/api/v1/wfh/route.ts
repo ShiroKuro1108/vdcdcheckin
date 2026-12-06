@@ -18,7 +18,10 @@ export async function GET(request: Request) {
       .order("work_date", { ascending: false })
       .limit(100);
 
-    if (ctx.profile.role === "employee" && ctx.employee) {
+    if (ctx.profile.role === "employee") {
+      if (!ctx.employee) {
+        return NextResponse.json({ ok: true, items: [] });
+      }
       query = query.eq("employee_id", ctx.employee.id);
     }
 
@@ -26,8 +29,11 @@ export async function GET(request: Request) {
     if (error) throw new ApiError(500, "WFH_QUERY_FAILED", error.message);
 
     const items = (data ?? []).filter((row) => {
-      if (ctx.profile.role === "superadmin" || ctx.profile.role === "employee") {
+      if (ctx.profile.role === "superadmin") {
         return true;
+      }
+      if (ctx.profile.role === "employee") {
+        return Boolean(ctx.employee && row.employee_id === ctx.employee.id);
       }
       const emp = row.employees as {
         id: string;

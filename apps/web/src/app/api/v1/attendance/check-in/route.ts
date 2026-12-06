@@ -13,7 +13,7 @@ import {
   resolveShiftForEmployee,
 } from "@/lib/attendance/helpers";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { requireAuth, requireEmployee } from "@/lib/auth/context";
+import { isOwnedEmployeePhotoPath, requireAuth, requireEmployee } from "@/lib/auth/context";
 import { reverseGeocodeNominatim } from "@/lib/geocoding/nominatim";
 import { ApiError, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -26,8 +26,8 @@ export async function POST(request: Request) {
     const admin = createAdminClient();
     const settings = await getCompanySettings();
 
-    // 1. Kiểm tra đường dẫn ảnh thuộc đúng chủ sở hữu
-    if (!body.photoPath.startsWith(`${employee.id}/`)) {
+    // 1. Kiểm tra đường dẫn ảnh thuộc đúng chủ sở hữu và không chứa path traversal
+    if (!isOwnedEmployeePhotoPath(body.photoPath, employee.id)) {
       throw new ApiError(403, "INVALID_PHOTO_OWNER", "Đường dẫn ảnh không hợp lệ.");
     }
 

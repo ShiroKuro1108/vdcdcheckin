@@ -23,10 +23,11 @@ export async function GET(request: Request) {
       }
       query = query.in("branch_id", ctx.adminBranchIds);
     } else if (ctx.profile.role !== "superadmin") {
-      query = query.in("status", ["approved", "paid_locked"]);
-      if (ctx.employee) {
-        query = query.or(`branch_id.is.null,branch_id.eq.${ctx.employee.primary_branch_id}`);
+      if (!ctx.employee) {
+        return NextResponse.json({ ok: true, items: [] });
       }
+      query = query.in("status", ["approved", "paid_locked"]);
+      query = query.or(`branch_id.is.null,branch_id.eq.${ctx.employee.primary_branch_id}`);
     }
 
     const { data, error } = await query;

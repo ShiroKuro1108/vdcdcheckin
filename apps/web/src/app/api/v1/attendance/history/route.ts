@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canManageEmployee, requireAuth } from "@/lib/auth/context";
+import { canManageEmployee, isOwnedEmployeePhotoPath, requireAuth } from "@/lib/auth/context";
 import { ApiError, jsonError } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -56,6 +56,9 @@ export async function GET(request: Request) {
         allowedEmployeeIds = Array.from(branchEmpSet);
       }
     } else if (ctx.profile.role === "manager") {
+      if (!ctx.employee) {
+        return NextResponse.json({ ok: true, items: [], total: 0, page, pageSize });
+      }
       if (requestedEmployeeId) {
         const allowed = await canManageEmployee(ctx, requestedEmployeeId);
         if (!allowed && requestedEmployeeId !== ctx.employee?.id) {
@@ -144,8 +147,8 @@ export async function GET(request: Request) {
     const pathsToSign = Array.from(
       new Set(
         records
-          .flatMap((r) => [r.check_in_photo_path, r.check_out_photo_path])
-          .filter((p): p is string => Boolean(p)),
+          .flatMap((r) => [r.check_in_photo_path, r.check_out_photo_path]
+            .filter((p): p is string => isOwnedEmployeePhotoPath(p, r.employee_id as string))),
       ),
     );
 

@@ -1,6 +1,6 @@
 import { detectTravelSpeedAnomaly, fieldVisitCreateSchema } from "@chamcong/shared";
 import { NextResponse } from "next/server";
-import { requireAuth, requireEmployee } from "@/lib/auth/context";
+import { isOwnedEmployeePhotoPath, requireAuth, requireEmployee } from "@/lib/auth/context";
 import { reverseGeocodeNominatim } from "@/lib/geocoding/nominatim";
 import { ApiError, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     const body = await parseJsonBody(request, fieldVisitCreateSchema);
     const admin = createAdminClient();
 
-    if (!body.photoPath.startsWith(`${employee.id}/`)) {
+    if (!isOwnedEmployeePhotoPath(body.photoPath, employee.id)) {
       throw new ApiError(403, "INVALID_PHOTO_OWNER", "Đường dẫn ảnh không hợp lệ.");
     }
 

@@ -25,7 +25,10 @@ export async function GET(request: Request) {
       } else {
         query = query.is("branch_id", null);
       }
-    } else if ((ctx.profile.role === "employee" || ctx.profile.role === "manager") && ctx.employee) {
+    } else if (ctx.profile.role === "employee" || ctx.profile.role === "manager") {
+      if (!ctx.employee) {
+        return NextResponse.json({ ok: true, items: [] });
+      }
       query = query.or(`branch_id.is.null,branch_id.eq.${ctx.employee.primary_branch_id}`);
     }
 
