@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { AlertBanner, Button, FormField, Input } from "@/components/ui";
 
 export default function ChangePasswordPage() {
@@ -39,19 +39,39 @@ export default function ChangePasswordPage() {
     }
   }
 
+  function handleBack() {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/m/profile");
+    }
+  }
+
   return (
-    <main className="flex min-h-dvh flex-col justify-center bg-[#f8fafc] px-4 py-8 sm:px-6">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
-          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          Thiết lập bảo mật tài khoản
+    <main className="flex min-h-dvh flex-col justify-center bg-[#f8f9fb] px-4 py-8 sm:px-6">
+      <div className="mx-auto w-full max-w-md space-y-3">
+        <div>
+          <button
+            type="button"
+            onClick={handleBack}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Quay lại
+          </button>
         </div>
-        <h1 className="mt-3 text-xl font-bold tracking-tight text-slate-900">
-          Đặt mật khẩu mới
-        </h1>
-        <p className="mt-1 text-xs leading-5 text-slate-600">
-          Vui lòng đổi mật khẩu cá nhân trước khi bắt đầu chấm công hoặc xem dữ liệu.
-        </p>
+
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
+          <div className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            Thiết lập bảo mật tài khoản
+          </div>
+          <h1 className="mt-3 text-xl font-bold tracking-tight text-slate-900">
+            Đặt mật khẩu mới
+          </h1>
+          <p className="mt-1 text-xs leading-5 text-slate-600">
+            Vui lòng đổi mật khẩu cá nhân trước khi bắt đầu chấm công hoặc xem dữ liệu.
+          </p>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <FormField
@@ -105,6 +125,7 @@ export default function ChangePasswordPage() {
             {submitting ? "Đang cập nhật..." : "Lưu mật khẩu mới"}
           </Button>
         </form>
+        </div>
       </div>
     </main>
   );
