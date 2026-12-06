@@ -10,7 +10,10 @@ import {
   FileSpreadsheet,
   LogOut,
   MapPin,
+  UserRound,
 } from "lucide-react";
+import { AlertBanner, Button, EmptyState, Modal } from "@/components/ui";
+import { ConfirmDialog } from "@/components/ui";
 import { enableBrowserWebPush } from "@/lib/mobile/web-push";
 
 interface NotificationItem {
@@ -35,10 +38,12 @@ export function MobileShell({
   const pathname = usePathname();
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const logoutConfirmRef = useRef<HTMLDialogElement>(null);
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   async function loadNotifications() {
     try {
@@ -51,7 +56,7 @@ export function MobileShell({
       setNotifications(data.items ?? []);
       setUnreadCount(data.unreadCount ?? 0);
     } catch {
-      // Bỏ qua khi ngoại tuyến
+      // Offline mode
     }
   }
 
@@ -70,7 +75,7 @@ export function MobileShell({
           setUnreadCount(data.unreadCount ?? 0);
         }
       } catch {
-        // Bỏ qua khi ngoại tuyến
+        // Offline mode
       }
     }
     void init();
@@ -94,9 +99,14 @@ export function MobileShell({
   }
 
   async function handleLogout() {
-    await fetch("/api/v1/auth/logout", { method: "POST" });
-    router.replace("/m/login");
-    router.refresh();
+    setLoggingOut(true);
+    try {
+      await fetch("/api/v1/auth/logout", { method: "POST" });
+      router.replace("/m/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   const tabs = [
@@ -109,46 +119,50 @@ export function MobileShell({
     },
     {
       href: "/m/leaves",
-      label: "Nghỉ phép",
+      label: "Đơn từ",
       icon: CalendarDays,
       active: pathname.startsWith("/m/leaves"),
     },
     {
       href: "/m/payroll",
-      label: "Bảng lương",
+      label: "Lương",
       icon: FileSpreadsheet,
       active: pathname.startsWith("/m/payroll"),
+    },
+    {
+      href: "/m/profile",
+      label: "Cá nhân",
+      icon: UserRound,
+      active: pathname.startsWith("/m/profile"),
     },
   ];
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-20 border-b border-slate-200/90 bg-white/95 px-4 py-3 backdrop-blur-xs">
+    <div className="flex min-h-dvh flex-col bg-[#f8fafc]">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white px-4 py-3">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-sm font-extrabold tracking-tight text-slate-900">
-              Chấm Công Doanh Nghiệp
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold tracking-tight text-slate-900">
+              {employeeName || "Cổng Nhân viên"}
             </p>
-            <p className="mt-0.5 text-xs font-medium text-slate-600">
-              {employeeName
-                ? `${employeeName}${employeeCode ? ` · ${employeeCode}` : ""}`
-                : "Mobile Web Chấm công"}
+            <p className="truncate text-xs text-slate-500">
+              {employeeCode ? `Mã NV: ${employeeCode}` : "Chấm công trực tuyến"}
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              aria-label="Mở trung tâm thông báo"
+              aria-label={`Mở thông báo${unreadCount > 0 ? ` (${unreadCount} chưa đọc)` : ""}`}
               onClick={() => {
                 void loadNotifications();
                 dialogRef.current?.showModal();
               }}
-              className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#E11D2E] px-1 text-[10px] font-bold text-white">
+                <span className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#dc2626] px-1 text-[10px] font-bold text-white tabular-nums">
                   {unreadCount}
                 </span>
               )}
@@ -156,9 +170,9 @@ export function MobileShell({
 
             <button
               type="button"
-              aria-label="Đăng xuất"
-              onClick={handleLogout}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              aria-label="Đăng xuất tài khoản"
+              onClick={() => logoutConfirmRef.current?.showModal()}
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -166,11 +180,11 @@ export function MobileShell({
         </div>
       </header>
 
-      <main className="flex-1 p-4 pb-24">{children}</main>
+      <main className="flex-1 px-4 py-4 pb-24">{children}</main>
 
       <nav
         aria-label="Điều hướng nhân viên"
-        className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-md -translate-x-1/2 grid-cols-4 border-t border-slate-200 bg-white/95 py-2 backdrop-blur-xs"
+        className="fixed bottom-0 left-1/2 z-20 grid w-full max-w-md -translate-x-1/2 grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -178,87 +192,100 @@ export function MobileShell({
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex flex-col items-center gap-1 text-[11px] font-semibold transition ${
-                tab.active ? "text-[#E11D2E]" : "text-slate-500 hover:text-slate-900"
+              aria-current={tab.active ? "page" : undefined}
+              className={`relative flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors ${
+                tab.active
+                  ? "text-[#dc2626]"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
             >
+              {tab.active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-b-full bg-[#dc2626]"
+                />
+              )}
               <Icon className="h-5 w-5" aria-hidden="true" />
-              <span>{tab.label}</span>
+              <span className="truncate">{tab.label}</span>
             </Link>
           );
         })}
       </nav>
 
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="notif-dialog-title"
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
+      <Modal
+        dialogRef={dialogRef}
+        titleId="notif-dialog-title"
+        title="Thông báo & Cảnh báo"
+        subtitle="Cập nhật duyệt đơn và nhắc nhở ca làm việc"
+        maxWidth="max-w-sm"
       >
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="notif-dialog-title" className="text-base font-bold text-slate-900">
-            Thông báo &amp; Web Push
-          </h2>
-          <button
-            type="button"
-            onClick={() => dialogRef.current?.close()}
-            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600"
-          >
-            Đóng
-          </button>
-        </div>
-
-        <div className="mt-3 rounded-xl border border-sky-200 bg-sky-50/70 p-3">
-          <button
-            type="button"
-            onClick={handleEnablePush}
-            className="min-h-10 w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-          >
-            Bật thông báo đẩy (Web Push VAPID)
-          </button>
-          {pushMessage && (
-            <p role="status" className="mt-2 text-xs text-sky-900">
-              {pushMessage}
-            </p>
-          )}
-        </div>
-
-        <div className="mt-4 flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">
-            Gần đây ({notifications.length})
-          </span>
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={handleMarkAllRead}
-              className="text-xs font-semibold text-[#E11D2E] hover:underline"
+        <div className="space-y-3">
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <Button
+              variant="dark"
+              size="sm"
+              className="w-full"
+              onClick={handleEnablePush}
             >
-              Đánh dấu đã đọc hết
-            </button>
-          )}
-        </div>
-
-        <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
-          {notifications.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400">
-              Chưa có thông báo nào.
-            </p>
-          ) : (
-            notifications.map((n) => (
-              <div
-                key={n.id}
-                className={`rounded-xl border p-3 text-xs ${
-                  n.is_read
-                    ? "border-slate-200 bg-white text-slate-600"
-                    : "border-red-200 bg-red-50/40 text-slate-900"
-                }`}
-              >
-                <p className="font-bold">{n.title}</p>
-                <p className="mt-1 leading-4">{n.body}</p>
+              Bật thông báo đẩy trên thiết bị
+            </Button>
+            {pushMessage && (
+              <div className="mt-2">
+                <AlertBanner tone="info" message={pushMessage} />
               </div>
-            ))
-          )}
+            )}
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-600">
+              Danh sách thông báo ({notifications.length})
+            </span>
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkAllRead}
+                className="min-h-9 px-2 text-xs font-semibold text-[#dc2626] hover:underline"
+              >
+                Đánh dấu đã đọc hết
+              </button>
+            )}
+          </div>
+
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {notifications.length === 0 ? (
+              <EmptyState
+                title="Chưa có thông báo mới"
+                description="Mọi phản hồi về đơn từ hoặc chấm công sẽ xuất hiện tại đây."
+              />
+            ) : (
+              notifications.map((n) => (
+                <div
+                  key={n.id}
+                  className={`rounded-lg border p-3 text-xs ${
+                    n.is_read
+                      ? "border-slate-200 bg-white text-slate-600"
+                      : "border-red-200 bg-red-50 text-slate-900"
+                  }`}
+                >
+                  <p className="font-semibold text-slate-900">{n.title}</p>
+                  <p className="mt-1 leading-5">{n.body}</p>
+                </div>
+              ))
+            )}
+          </div>
         </div>
-      </dialog>
+      </Modal>
+
+      <ConfirmDialog
+        dialogRef={logoutConfirmRef}
+        titleId="mobile-logout-title"
+        title="Xác nhận đăng xuất"
+        description="Bạn có chắc chắn muốn đăng xuất khỏi tài khoản chấm công trên thiết bị này?"
+        confirmLabel="Đăng xuất"
+        danger
+        loading={loggingOut}
+        onConfirm={handleLogout}
+      />
     </div>
   );
 }

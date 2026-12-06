@@ -2,59 +2,64 @@
 
 :root {
   color-scheme: light;
-  --vdcd-red: #e11d2e;
-  --vdcd-red-dark: #be123c;
-  --vdcd-ink: #0f172a;
-  --vdcd-muted: #475569;
-  --vdcd-sky: #0284c7;
-  --vdcd-ice: #e0f2fe;
+  --brand: #dc2626;
+  --brand-hover: #b91c1c;
+  --brand-subtle: #fef2f2;
+  --canvas: #f8fafc;
+  --surface: #ffffff;
+  --surface-subtle: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --ink: #0f172a;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+  --success: #047857;
+  --warning: #b45309;
+  --info: #0369a1;
+  --danger: #b91c1c;
 }
 
+html,
 body {
-  font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  background-color: #f4f7fb;
-  color: var(--vdcd-ink);
+  overflow-x: hidden;
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans), "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-/* Họa tiết nền công nghệ xanh băng nhẹ theo nhận diện VDCD Group */
-.vdcd-tech-surface {
-  background-color: #f4f7fb;
-  background-image:
-    radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.14), transparent 38%),
-    radial-gradient(circle at 12% 88%, rgba(14, 165, 233, 0.16), transparent 45%),
-    linear-gradient(180deg, #ffffff 0%, #f4f8fc 100%);
+.font-mono-tabular {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Bắt buộc theo modern-web-guidance: ngăn cuộn trang nền khi mở <dialog> modal */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accessible keyboard focus ring across all interactive elements */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* Native <dialog> scroll containment & flat enterprise scrim (no heavy blur) */
 dialog:modal {
   overscroll-behavior: contain;
 }
 
 dialog::backdrop {
-  background: rgba(15, 23, 42, 0.56);
-  backdrop-filter: blur(3px);
+  background: rgba(15, 23, 42, 0.5);
   overflow: hidden;
   overscroll-behavior: contain;
 }
 
-
-/* Họa tiết nền công nghệ xanh băng nhẹ theo nhận diện VDCD Group */
-.vdcd-tech-surface {
-  background-color: #f4f7fb;
-  background-image:
-    radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.14), transparent 38%),
-    radial-gradient(circle at 12% 88%, rgba(14, 165, 233, 0.16), transparent 45%),
-    linear-gradient(180deg, #ffffff 0%, #f4f8fc 100%);
-}
-
-/* Bắt buộc theo modern-web-guidance: ngăn cuộn trang nền khi mở <dialog> modal */
-dialog:modal {
-  overscroll-behavior: contain;
-}
-
-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.56);
-  backdrop-filter: blur(3px);
-  overflow: hidden;
-  overscroll-behavior: contain;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

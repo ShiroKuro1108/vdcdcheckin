@@ -1,17 +1,22 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Building2,
   Crown,
+  LayoutDashboard,
   LogOut,
+  Menu,
   Settings2,
   ShieldAlert,
   Smartphone,
   Users,
+  X,
 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui";
 import { useAdminSession } from "@/lib/admin/use-admin-session";
 
 const SUPERADMIN_NAV = [
@@ -21,23 +26,31 @@ const SUPERADMIN_NAV = [
     label: "Chi nhánh & Cấu hình chung",
     icon: Settings2,
   },
-  { href: "/superadmin/logs", label: "Log hệ thống & Bảo trì", icon: Activity },
+  { href: "/superadmin/logs", label: "Nhật ký hệ thống", icon: Activity },
 ];
 
 export function SuperadminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const session = useAdminSession();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const logoutConfirmRef = useRef<HTMLDialogElement>(null);
 
   async function handleLogout() {
-    await fetch("/api/v1/auth/logout", { method: "POST" });
-    router.replace("/m/login");
-    router.refresh();
+    setLoggingOut(true);
+    try {
+      await fetch("/api/v1/auth/logout", { method: "POST" });
+      router.replace("/m/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   if (session.loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#f4f7fb] text-sm font-medium text-slate-600">
+      <div className="flex min-h-dvh items-center justify-center bg-[#f8fafc] text-sm font-medium text-slate-600">
         Đang tải cổng Superadmin hệ thống...
       </div>
     );
@@ -45,8 +58,8 @@ export function SuperadminShell({ children }: { children: React.ReactNode }) {
 
   if (session.error) {
     return (
-      <div className="flex min-h-dvh items-center justify-center p-6">
-        <div className="rounded-2xl border border-red-200 bg-white p-6 text-sm text-red-800">
+      <div className="flex min-h-dvh items-center justify-center bg-[#f8fafc] p-6">
+        <div className="rounded-xl border border-red-200 bg-white p-6 text-sm text-red-800 shadow-xs">
           {session.error}
         </div>
       </div>
@@ -57,34 +70,34 @@ export function SuperadminShell({ children }: { children: React.ReactNode }) {
     const isBranchAdminOrMgr =
       session.profile?.role === "admin" || session.profile?.role === "manager";
     return (
-      <div className="vdcd-tech-surface flex min-h-dvh items-center justify-center p-6">
-        <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-[#E11D2E]">
+      <div className="flex min-h-dvh items-center justify-center bg-[#f8fafc] p-6">
+        <div className="max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-xs">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-[#dc2626]">
             <ShieldAlert className="h-6 w-6" aria-hidden="true" />
           </div>
           <h1 className="mt-3 text-lg font-bold text-slate-900">
             Khu vực dành riêng cho Superadmin
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-2 text-sm leading-6 text-slate-600">
             Chỉ tài khoản Superadmin mới có quyền cấp tài khoản Admin chi nhánh, chỉnh sửa
             cấu hình toàn hệ thống và xem nhật ký bảo trì.
           </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <div className="mt-5 flex justify-center">
             {isBranchAdminOrMgr ? (
               <Link
                 href="/admin"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800"
               >
                 <Building2 className="h-4 w-4" aria-hidden="true" />
-                Về Cổng Chi nhánh (/admin)
+                Về Cổng Chi nhánh
               </Link>
             ) : (
               <Link
                 href="/m"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#E11D2E] px-5 text-sm font-semibold text-white"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#dc2626] px-5 text-sm font-semibold text-white hover:bg-[#b91c1c]"
               >
                 <Smartphone className="h-4 w-4" aria-hidden="true" />
-                Về Mobile Web (/m)
+                Về cổng Nhân viên
               </Link>
             )}
           </div>
@@ -94,21 +107,21 @@ export function SuperadminShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-dvh bg-[#f4f7fb]">
-      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-200 bg-slate-950 text-slate-100 lg:flex">
+    <div className="flex min-h-dvh bg-[#f8fafc]">
+      <aside className="hidden w-68 shrink-0 flex-col border-r border-slate-200 bg-slate-950 text-slate-100 lg:flex">
         <div className="border-b border-slate-800 px-5 py-4">
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E11D2E] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#dc2626] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
               <Crown className="h-3 w-3" aria-hidden="true" />
               Superadmin
             </span>
-            <span className="text-[11px] font-semibold text-slate-400">Multi-Branch</span>
+            <span className="text-[11px] text-slate-400">Hệ thống</span>
           </div>
           <p className="mt-2.5 text-sm font-bold text-white">
-            Điều hành Hệ thống Chấm công
+            Điều hành Hệ thống
           </p>
-          <p className="text-xs text-slate-400">
-            Cấp Admin chi nhánh · Danh mục chung · Bảo trì
+          <p className="mt-0.5 text-xs text-slate-400">
+            Cấp Admin · Danh mục · Nhật ký
           </p>
         </div>
 
@@ -123,114 +136,134 @@ export function SuperadminShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-10 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                   active
-                    ? "bg-[#E11D2E] text-white"
+                    ? "bg-[#dc2626] font-semibold text-white"
                     : "text-slate-300 hover:bg-slate-900 hover:text-white"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </Link>
             );
           })}
 
           <div className="pt-4">
-            <p className="px-3.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              Vận hành đa chi nhánh
+            <p className="px-3 text-[11px] font-semibold text-slate-500">
+              Cổng chi nhánh
             </p>
             <Link
               href="/admin"
-              className="mt-1.5 flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-sky-300 hover:bg-slate-900"
+              className="mt-1.5 flex min-h-10 items-center gap-2.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
             >
-              <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Xem cổng Chi nhánh (/admin)</span>
+              <LayoutDashboard className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              <span>Xem Cổng Admin Chi nhánh</span>
             </Link>
           </div>
         </nav>
 
-        <div className="space-y-2 border-t border-slate-800 p-4">
-          <div className="rounded-xl bg-slate-900 px-3 py-2 text-xs">
-            <p className="font-bold text-white">
-              {session.employee?.full_name || session.profile.email}
+        <div className="space-y-3 border-t border-slate-800 p-4">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-white">
+              {session.employee?.full_name || session.profile?.email}
             </p>
-            <p className="text-[11px] uppercase text-red-400">
-              Vai trò: SUPERADMIN
-            </p>
+            <p className="text-[11px] text-slate-400">Quản trị cao nhất</p>
           </div>
           <div className="flex gap-2">
             <Link
               href="/m"
-              className="flex-1 rounded-lg border border-slate-700 px-3 py-2 text-center text-xs font-semibold text-slate-300 hover:bg-slate-900"
+              className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-900"
             >
               Mobile Web
             </Link>
             <button
               type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center justify-center rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-900"
+              onClick={() => logoutConfirmRef.current?.showModal()}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-900"
               aria-label="Đăng xuất"
             >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-slate-200 bg-white px-5 py-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-base font-bold text-slate-900">
-                Trung tâm Quản trị Hệ thống (Superadmin Console)
-              </h1>
-              <p className="text-xs text-slate-500">
-                Quản lý tập trung nhiều chi nhánh / doanh nghiệp · Chỉ Superadmin mới cấp được tài khoản Admin
-              </p>
-            </div>
-            <div className="flex items-center gap-2 lg:hidden">
-              <Link
-                href="/admin"
-                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                Cổng Admin
-              </Link>
+        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
-                onClick={handleLogout}
-                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+                aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu Superadmin"}
+                aria-expanded={mobileMenuOpen}
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-700 lg:hidden"
               >
-                Thoát
+                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
               </button>
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base">
+                  Quản trị Hệ thống Đa Chi nhánh
+                </h1>
+                <p className="truncate text-[11px] text-slate-500">
+                  Múi giờ Asia/Ho_Chi_Minh · Toàn hệ thống
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => logoutConfirmRef.current?.showModal()}
+              className="inline-flex min-h-9 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 lg:hidden"
+            >
+              Thoát
+            </button>
           </div>
 
-          <nav
-            aria-label="Điều hướng Superadmin thu gọn"
-            className="mt-3 flex gap-1.5 overflow-x-auto pb-1 lg:hidden"
-          >
-            {SUPERADMIN_NAV.map((item) => {
-              const active =
-                item.href === "/superadmin"
-                  ? pathname === "/superadmin"
-                  : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    active ? "bg-[#E11D2E] text-white" : "bg-slate-100 text-slate-700"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+          {mobileMenuOpen && (
+            <nav
+              aria-label="Menu Superadmin di động"
+              className="mt-3 grid gap-1 border-t border-slate-100 pt-3 lg:hidden"
+            >
+              {SUPERADMIN_NAV.map((item) => {
+                const Icon = item.icon;
+                const active =
+                  item.href === "/superadmin"
+                    ? pathname === "/superadmin"
+                    : pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-xs font-semibold ${
+                      active
+                        ? "bg-red-50 text-[#dc2626]"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
         </header>
 
-        <main className="flex-1 p-5 sm:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
       </div>
+
+      <ConfirmDialog
+        dialogRef={logoutConfirmRef}
+        titleId="superadmin-logout-title"
+        title="Xác nhận đăng xuất"
+        description="Bạn có muốn thoát phiên Superadmin hiện tại?"
+        confirmLabel="Đăng xuất"
+        danger
+        loading={loggingOut}
+        onConfirm={handleLogout}
+      />
     </div>
   );
 }

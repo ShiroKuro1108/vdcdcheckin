@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   formatVietnamDateTime,
   formatWorkDate,
@@ -11,17 +12,32 @@ import {
   type CompanySettings,
 } from "@chamcong/shared";
 import {
+  CalendarDays,
   Camera,
   CheckCircle2,
   Clock,
-  CloudOff,
-  Loader2,
+  FileText,
+  History,
+  LogIn,
+  LogOut,
   MapPin,
   RefreshCw,
+  RotateCcw,
   SwitchCamera,
   UploadCloud,
 } from "lucide-react";
 import { MobileShell } from "@/components/mobile/mobile-shell";
+import {
+  AlertBanner,
+  Button,
+  ConfirmDialog,
+  FormField,
+  Input,
+  LoadingState,
+  PunctualityBadge,
+  StatusBadge,
+  Surface,
+} from "@/components/ui";
 import {
   enqueueOfflineCheckIn,
   listOfflineCheckIns,
@@ -41,6 +57,12 @@ interface GpsReading {
   address: string;
 }
 
+const MODE_LABELS: Record<CheckInMode, string> = {
+  branch: "Tại chi nhánh",
+  field: "Hiện trường",
+  wfh: "WFH",
+};
+
 export default function MobileAttendancePage() {
   const session = useMobileSession();
 
@@ -58,6 +80,8 @@ export default function MobileAttendancePage() {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const checkOutConfirmRef = useRef<HTMLDialogElement>(null);
+
   const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -163,7 +187,6 @@ export default function MobileAttendancePage() {
     };
   }, [session.employee]);
 
-  // Đồng hồ đếm thời gian ca làm việc hiện tại
   useEffect(() => {
     if (!todayRecord || todayRecord.check_out_at) return;
     const startMs = new Date(todayRecord.check_in_at).getTime();
@@ -242,7 +265,7 @@ export default function MobileAttendancePage() {
             if (geoJson.address) address = geoJson.address;
           }
         } catch {
-          // Giữ fallback tọa độ khi sóng yếu
+          // Fallback to coordinates when weak signal
         }
 
         setGps({ latitude: lat, longitude: lng, accuracyMeters: acc, address });
@@ -252,8 +275,8 @@ export default function MobileAttendancePage() {
         setGpsLoading(false);
         setGpsError(
           err.code === 1
-            ? "Bạn cần cấp quyền Vị trí (GPS) trong trình duyệt để chấm công."
-            : "Không lấy được tọa độ GPS. Hãy thử lại ở nơi thoáng sóng.",
+            ? "Vui lòng cấp quyền Vị trí (GPS) trên trình duyệt để tiếp tục chấm công."
+            : "Không thể xác định tọa độ GPS. Hãy thử lại ở nơi thoáng sóng.",
         );
       },
       { enableHighAccuracy: true, timeout: 12_000, maximumAge: 0 },
@@ -266,7 +289,7 @@ export default function MobileAttendancePage() {
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError(
-        "Trình duyệt không hỗ trợ Camera trực tiếp (yêu cầu truy cập qua HTTPS).",
+        "Trình duyệt không hỗ trợ Camera trực tiếp (yêu cầu HTTPS hoặc localhost).",
       );
       return;
     }
@@ -293,7 +316,7 @@ export default function MobileAttendancePage() {
     if (!gps) {
       setStatusBanner({
         type: "error",
-        text: "Vui lòng lấy vị trí GPS trước khi chụp ảnh đóng dấu.",
+        text: "Vui lòng bấm Lấy vị trí GPS trước khi chụp ảnh chấm công.",
       });
       return;
     }
@@ -320,7 +343,7 @@ export default function MobileAttendancePage() {
     if (!session.employee || !gps || !capturedPhoto) {
       setStatusBanner({
         type: "error",
-        text: "Cần có vị trí GPS và ảnh chụp đóng dấu để Check-in.",
+        text: "Cần lấy vị trí GPS và chụp ảnh xác thực trước khi Check-in.",
       });
       return;
     }
@@ -372,10 +395,9 @@ export default function MobileAttendancePage() {
       setCapturedPhoto(null);
       setStatusBanner({
         type: "success",
-        text: "Check-in thành công! Dữ liệu và ảnh đóng dấu GPS đã được lưu an toàn.",
+        text: "Đã Check-in vào ca thành công.",
       });
     } catch (err) {
-      // Nếu mất sóng khi đang ở hiện trường -> lưu hàng đợi IndexedDB
       if (mode === "field" || (err instanceof Error && err.message === "OFFLINE")) {
         await enqueueOfflineCheckIn({
           id: idempotencyKey,
@@ -387,7 +409,7 @@ export default function MobileAttendancePage() {
         setCapturedPhoto(null);
         setStatusBanner({
           type: "info",
-          text: "Mạng yếu/ngoại tuyến: Đã lưu tạm gói Check-in & ảnh vào thiết bị để tự động đồng bộ sau.",
+          text: "Mất kết nối mạng: Đã lưu bản ghi tạm để đồng bộ khi có mạng.",
         });
       } else {
         setStatusBanner({
@@ -400,7 +422,7 @@ export default function MobileAttendancePage() {
     }
   }
 
-  async function handleCheckOut() {
+  async function handleConfirmCheckOut() {
     if (!todayRecord) return;
     setSubmitting(true);
     setStatusBanner(null);
@@ -439,9 +461,10 @@ export default function MobileAttendancePage() {
       setTodayRecord(data.record ?? null);
       setCapturedPhoto(null);
       setWorkSummary("");
+      checkOutConfirmRef.current?.close();
       setStatusBanner({
         type: "success",
-        text: "Check-out hoàn tất! Hệ thống đã ghi nhận công làm việc hôm nay.",
+        text: "Đã Check-out kết thúc ca làm việc hôm nay.",
       });
     } catch {
       setStatusBanner({ type: "error", text: "Lỗi kết nối khi Check-out." });
@@ -454,7 +477,7 @@ export default function MobileAttendancePage() {
     if (!gps || !capturedPhoto || fieldNote.trim().length < 3) {
       setStatusBanner({
         type: "error",
-        text: "Cần GPS, ảnh đóng dấu và ghi chú chặng (>= 3 ký tự) để ghi nhận điểm ghé thăm.",
+        text: "Cần lấy GPS, chụp ảnh và nhập ghi chú điểm ghé thăm (>= 3 ký tự).",
       });
       return;
     }
@@ -482,7 +505,7 @@ export default function MobileAttendancePage() {
       }
       setCapturedPhoto(null);
       setFieldNote("");
-      setStatusBanner({ type: "success", text: "Đã ghi nhận chặng hiện trường bổ sung." });
+      setStatusBanner({ type: "success", text: "Đã lưu điểm ghé thăm hiện trường." });
     } catch {
       setStatusBanner({ type: "error", text: "Lỗi kết nối khi lưu chặng." });
     } finally {
@@ -499,17 +522,16 @@ export default function MobileAttendancePage() {
     setSubmitting(false);
     setStatusBanner({
       type: result.failed === 0 ? "success" : "info",
-      text: `Đã đồng bộ ${result.synced} bản ghi ngoại tuyến${result.failed > 0 ? `, còn ${result.failed} bản ghi lỗi` : ""}.`,
+      text: `Đã đồng bộ ${result.synced} bản ghi ngoại tuyến${
+        result.failed > 0 ? `, còn ${result.failed} bản ghi lỗi` : ""
+      }.`,
     });
   }
 
   if (session.loading || dataLoading) {
     return (
       <MobileShell>
-        <div className="flex flex-col items-center justify-center py-20 text-slate-500">
-          <Loader2 className="h-7 w-7 animate-spin text-[#E11D2E]" aria-hidden="true" />
-          <p className="mt-3 text-sm font-medium">Đang tải dữ liệu chấm công...</p>
-        </div>
+        <LoadingState label="Đang tải bảng chấm công hôm nay..." />
       </MobileShell>
     );
   }
@@ -517,9 +539,10 @@ export default function MobileAttendancePage() {
   if (session.error || !session.employee) {
     return (
       <MobileShell>
-        <div className="rounded-2xl border border-red-200 bg-white p-5 text-sm text-red-800">
-          {session.error || "Tài khoản chưa liên kết hồ sơ nhân sự."}
-        </div>
+        <AlertBanner
+          tone="error"
+          message={session.error || "Tài khoản chưa liên kết hồ sơ nhân sự."}
+        />
       </MobileShell>
     );
   }
@@ -534,119 +557,126 @@ export default function MobileAttendancePage() {
     >
       <div className="space-y-4">
         {offlineCount > 0 && (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-            <div className="flex items-center gap-2">
-              <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Có {offlineCount} bản ghi chấm công lưu tạm ngoại tuyến.</span>
+          <AlertBanner
+            tone="warning"
+            message={`Có ${offlineCount} lượt chấm công chờ đồng bộ khi có mạng.`}
+            action={
+              <Button size="sm" variant="dark" loading={submitting} onClick={handleSyncOffline}>
+                <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+                Đồng bộ
+              </Button>
+            }
+          />
+        )}
+
+        {statusBanner && <AlertBanner tone={statusBanner.type} message={statusBanner.text} />}
+
+        {/* Dashboard cá nhân - Trạng thái ca hôm nay */}
+        <Surface padding="md">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-slate-500">
+                {session.employeeOrg?.branchName || "Chi nhánh mặc định"}
+                {session.employeeOrg?.shiftWindow
+                  ? ` · Ca ${session.employeeOrg.shiftWindow}`
+                  : ""}
+              </p>
+              <h1 className="mt-0.5 text-base font-bold text-slate-900">
+                Trạng thái hôm nay
+              </h1>
             </div>
-            <button
-              type="button"
-              onClick={handleSyncOffline}
-              disabled={submitting}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 font-semibold text-white"
-            >
-              <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
-              Đồng bộ
-            </button>
-          </div>
-        )}
-
-        {statusBanner && (
-          <div
-            role="status"
-            aria-live="polite"
-            className={`rounded-xl border px-3.5 py-3 text-xs font-medium ${statusBanner.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-              : statusBanner.type === "error"
-                ? "border-red-200 bg-red-50 text-red-900"
-                : "border-sky-200 bg-sky-50 text-sky-900"
-              }`}
-          >
-            {statusBanner.text}
-          </div>
-        )}
-
-        {/* Trạng thái ca hôm nay */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Phiên làm việc hôm nay
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${isSessionOpen
-                ? "bg-sky-100 text-sky-800"
-                : isCompletedToday
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-slate-100 text-slate-600"
-                }`}
-            >
-              {isSessionOpen
-                ? "Đang làm việc"
-                : isCompletedToday
-                  ? "Đã hoàn thành ca"
-                  : "Chưa Check-in"}
-            </span>
+            {isSessionOpen ? (
+              <StatusBadge tone="info" icon={Clock} label="Đang trong ca" />
+            ) : isCompletedToday ? (
+              <StatusBadge tone="success" label="Đã hoàn tất ca" />
+            ) : (
+              <StatusBadge tone="neutral" label="Chưa Check-in" />
+            )}
           </div>
 
           {todayRecord ? (
-            <div className="mt-3 space-y-2 text-xs text-slate-700">
-              <div className="flex items-center justify-between">
-                <span>Vào ca:</span>
-                <div className="flex items-center gap-1.5">
-                  <strong
-                    className={
-                      todayRecord.late_minutes > 0 || todayRecord.day_status === "late"
-                        ? "text-[#E11D2E]"
-                        : "text-slate-900"
-                    }
-                  >
+            <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500">Giờ vào ca</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-tabular font-semibold text-slate-900">
                     {formatVietnamDateTime(new Date(todayRecord.check_in_at))}
-                  </strong>
-                  {(todayRecord.late_minutes > 0 || todayRecord.day_status === "late") && (
-                    <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-[#E11D2E]">
-                      Đi muộn (+{todayRecord.late_minutes}p)
-                    </span>
-                  )}
+                  </span>
+                  <PunctualityBadge
+                    lateMinutes={todayRecord.late_minutes}
+                    dayStatus={todayRecord.day_status}
+                  />
                 </div>
               </div>
+
               {isSessionOpen ? (
-                <div className="flex items-center justify-between rounded-xl bg-slate-900 px-3.5 py-2.5 text-white">
-                  <span className="inline-flex items-center gap-1.5 text-xs text-slate-300">
-                    <Clock className="h-4 w-4 text-[#E11D2E]" aria-hidden="true" />
-                    Thời gian trong ca
+                <div className="flex items-center justify-between rounded-lg bg-slate-900 px-3.5 py-2.5 text-white">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300">
+                    <Clock className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                    Thời gian đang làm việc
                   </span>
-                  <span className="font-mono text-base font-bold">{elapsedLabel}</span>
+                  <span className="font-mono-tabular text-base font-bold tracking-tight">
+                    {elapsedLabel}
+                  </span>
                 </div>
               ) : (
-                <div className="flex items-center justify-between">
-                  <span>Ra ca:</span>
-                  <strong className="text-slate-900">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">Giờ ra ca</span>
+                  <span className="font-mono-tabular font-semibold text-slate-900">
                     {todayRecord.check_out_at
                       ? formatVietnamDateTime(new Date(todayRecord.check_out_at))
                       : "—"}
-                  </strong>
+                  </span>
                 </div>
               )}
-              <div className="flex items-center justify-between">
-                <span>Hình thức:</span>
-                <strong className="uppercase">{todayRecord.check_in_mode}</strong>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500">Hình thức chấm công</span>
+                <span className="font-semibold text-slate-900">
+                  {MODE_LABELS[todayRecord.check_in_mode] ?? todayRecord.check_in_mode}
+                </span>
               </div>
             </div>
           ) : (
-            <p className="mt-2 text-xs text-slate-500">
-              Chọn chế độ chấm công bên dưới, định vị GPS và chụp ảnh trực tiếp từ camera
-              để bắt đầu ca.
+            <p className="mt-3 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
+              Hoàn tất 3 bước bên dưới (Chọn hình thức, Định vị GPS, Chụp ảnh trực tiếp) để
+              bắt đầu ca làm việc.
             </p>
           )}
-        </section>
+        </Surface>
 
-        {/* Nếu chưa hoàn thành ca thì hiển thị bước GPS + Camera */}
-        {!isCompletedToday && (
+        {/* Lối tắt chức năng nhân viên */}
+        <div className="grid grid-cols-3 gap-2">
+          <Link
+            href="/m/history"
+            className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-center text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <History className="h-4 w-4 text-slate-600" aria-hidden="true" />
+            <span>Thống kê công</span>
+          </Link>
+          <Link
+            href="/m/leaves"
+            className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-center text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <CalendarDays className="h-4 w-4 text-slate-600" aria-hidden="true" />
+            <span>Xin nghỉ / OT</span>
+          </Link>
+          <Link
+            href="/m/payroll"
+            className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-center text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <FileText className="h-4 w-4 text-slate-600" aria-hidden="true" />
+            <span>Phiếu lương</span>
+          </Link>
+        </div>
+
+        {/* Luồng Check-in hoặc Check-out */}
+        {!isCompletedToday ? (
           <>
             {!isSessionOpen && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-                <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700">
-                  1. Chọn chế độ Check-in
+              <Surface padding="md">
+                <h2 className="text-xs font-bold text-slate-900">
+                  Bước 1 · Chọn hình thức Check-in
                 </h2>
                 <div className="mt-2.5 grid grid-cols-3 gap-2">
                   {[
@@ -665,153 +695,162 @@ export default function MobileAttendancePage() {
                         session.employee.can_wfh_check_in ||
                         settings?.mobile_web_policy !== "branch_only",
                     },
-                  ].map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      disabled={!item.enabled}
-                      onClick={() => setMode(item.id)}
-                      className={`min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition ${mode === item.id
-                        ? "border-[#E11D2E] bg-red-50 text-[#E11D2E]"
-                        : "border-slate-200 bg-slate-50 text-slate-700"
-                        } disabled:opacity-40`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+                  ].map((item) => {
+                    const selected = mode === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={!item.enabled}
+                        aria-pressed={selected}
+                        onClick={() => setMode(item.id)}
+                        className={`min-h-11 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                          selected
+                            ? "border-[#dc2626] bg-red-50 text-[#dc2626]"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {mode === "field" && (
                   <div className="mt-3">
-                    <label
+                    <FormField
                       htmlFor="field-note"
-                      className="block text-xs font-semibold text-slate-700"
+                      label="Nhiệm vụ / Khách hàng hiện trường"
+                      required
                     >
-                      Nhiệm vụ / Khách hàng hiện trường{" "}
-                      <span className="text-[#E11D2E]">*</span>
-                    </label>
-                    <input
-                      id="field-note"
-                      type="text"
-                      value={fieldNote}
-                      onChange={(e) => setFieldNote(e.target.value)}
-                      placeholder="VD: Khảo sát trạm Gia Lai - Khách hàng A"
-                      className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2 text-base text-slate-900 outline-none focus:border-[#E11D2E]"
-                    />
+                      <Input
+                        id="field-note"
+                        touch
+                        value={fieldNote}
+                        onChange={(e) => setFieldNote(e.target.value)}
+                        placeholder="VD: Kiểm tra công trình tại khách hàng A"
+                      />
+                    </FormField>
                   </div>
                 )}
-              </section>
+              </Surface>
             )}
 
             {/* Bước GPS */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <Surface padding="md">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700">
-                  {isSessionOpen ? "Vị trí GPS lúc Check-out" : "2. Định vị GPS thực địa"}
+                <h2 className="text-xs font-bold text-slate-900">
+                  {isSessionOpen ? "Vị trí Check-out (tùy chọn)" : "Bước 2 · Định vị GPS"}
                 </h2>
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant={gps ? "secondary" : "dark"}
+                  loading={gpsLoading}
                   onClick={requestGps}
-                  disabled={gpsLoading}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                  className="min-h-10"
                 >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${gpsLoading ? "animate-spin" : ""}`}
-                    aria-hidden="true"
-                  />
-                  {gps ? "Lấy lại GPS" : "Lấy vị trí GPS"}
-                </button>
+                  {!gpsLoading && <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {gps ? "Cập nhật GPS" : "Lấy vị trí GPS"}
+                </Button>
               </div>
 
               {gpsError && (
-                <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
-                  {gpsError}
-                </p>
+                <div className="mt-3">
+                  <AlertBanner tone="error" message={gpsError} />
+                </div>
               )}
 
               {gps ? (
-                <div className="mt-3 space-y-1.5 rounded-xl bg-sky-50/70 p-3 text-xs text-slate-700">
+                <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-xs">
                   <p className="flex items-start gap-1.5 font-semibold text-slate-900">
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E11D2E]" aria-hidden="true" />
+                    <MapPin
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#dc2626]"
+                      aria-hidden="true"
+                    />
                     <span>{gps.address}</span>
                   </p>
-                  <p className="text-[11px] text-slate-500">
-                    Tọa độ: {gps.latitude.toFixed(6)}, {gps.longitude.toFixed(6)} · Sai số ±
+                  <p className="font-mono-tabular text-[11px] text-slate-500">
+                    {gps.latitude.toFixed(6)}, {gps.longitude.toFixed(6)} · Sai số ±
                     {Math.round(gps.accuracyMeters)}m
                   </p>
                   {!isSessionOpen && mode === "branch" && nearestBranch && (
-                    <p
-                      className={`text-[11px] font-semibold ${
-                        nearestBranch.within && nearestBranch.allowed
-                          ? "text-emerald-700"
-                          : "text-red-700"
-                      }`}
-                    >
-                      {!nearestBranch.allowed
-                        ? `Bạn đang gần ${nearestBranch.branch.name} (${Math.round(nearestBranch.distanceMeters)}m) nhưng tài khoản chưa được cấp quyền chi nhánh này`
-                        : nearestBranch.within
-                          ? `Trong phạm vi ${nearestBranch.branch.name} (${Math.round(nearestBranch.distanceMeters)}m / ${nearestBranch.branch.geofence_radius_meters}m)`
-                          : `Ngoài phạm vi ${nearestBranch.branch.name} (${Math.round(nearestBranch.distanceMeters)}m > ${nearestBranch.branch.geofence_radius_meters}m)`}
-                    </p>
+                    <div className="pt-1">
+                      {!nearestBranch.allowed ? (
+                        <StatusBadge
+                          tone="warning"
+                          label={`Ngoài quyền chi nhánh ${nearestBranch.branch.name}`}
+                        />
+                      ) : nearestBranch.within ? (
+                        <StatusBadge
+                          tone="success"
+                          label={`Hợp lệ: ${nearestBranch.branch.name} (${Math.round(nearestBranch.distanceMeters)}m / ${nearestBranch.branch.geofence_radius_meters}m)`}
+                        />
+                      ) : (
+                        <StatusBadge
+                          tone="danger"
+                          label={`Ngoài bán kính ${nearestBranch.branch.name} (${Math.round(nearestBranch.distanceMeters)}m > ${nearestBranch.branch.geofence_radius_meters}m)`}
+                        />
+                      )}
+                    </div>
                   )}
                 </div>
               ) : (
-                <p className="mt-2 text-xs text-slate-500">
-                  Bấm &ldquo;Lấy vị trí GPS&rdquo; để xác định tọa độ và tên địa điểm.
+                <p className="mt-2.5 text-xs leading-5 text-slate-500">
+                  Nhấn &ldquo;Lấy vị trí GPS&rdquo; để hệ thống xác nhận địa chỉ thực tế.
                 </p>
               )}
-            </section>
+            </Surface>
 
-            {/* Bước Camera WebRTC + Watermark */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            {/* Bước Camera & Xem trước ảnh */}
+            <Surface padding="md">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                <h2 className="text-xs font-bold text-slate-900">
                   {isSessionOpen
-                    ? "Ảnh xác thực Check-out / Hiện trường (tùy chọn)"
-                    : "3. Chụp ảnh trực tiếp & Đóng dấu GPS"}
+                    ? "Ảnh Check-out / Điểm ghé thăm (tùy chọn)"
+                    : "Bước 3 · Camera & Xác nhận ảnh"}
                 </h2>
                 {cameraActive && (
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
+                    variant="secondary"
                     onClick={() =>
                       startCamera(facingMode === "user" ? "environment" : "user")
                     }
-                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 px-2.5 text-xs font-semibold text-slate-700"
                   >
                     <SwitchCamera className="h-3.5 w-3.5" aria-hidden="true" />
-                    Đổi camera
-                  </button>
+                    Đổi góc
+                  </Button>
                 )}
               </div>
 
               {cameraError && (
-                <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
-                  {cameraError}
-                </p>
+                <div className="mt-3">
+                  <AlertBanner tone="error" message={cameraError} />
+                </div>
               )}
 
-              <div className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+              <div className="mt-3 overflow-hidden rounded-lg border border-slate-200 bg-slate-950">
                 <video
                   ref={videoRef}
                   playsInline
                   muted
-                  className={`aspect-[3/4] w-full object-cover ${cameraActive ? "block" : "hidden"}`}
+                  className={`aspect-[4/3] w-full object-cover ${cameraActive ? "block" : "hidden"}`}
                 />
 
                 {!cameraActive && capturedPhoto && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={capturedPhoto.previewUrl}
-                    alt="Ảnh chấm công đã đóng dấu địa điểm GPS"
+                    alt="Xem trước ảnh chấm công đã đóng dấu GPS và thời gian"
                     className="w-full object-contain"
                   />
                 )}
 
                 {!cameraActive && !capturedPhoto && (
-                  <div className="flex aspect-[4/3] flex-col items-center justify-center p-6 text-center text-slate-300">
-                    <Camera className="h-9 w-9 text-slate-400" aria-hidden="true" />
-                    <p className="mt-2 text-xs">
-                      Chỉ cho phép chụp trực tiếp từ camera để đảm bảo tính xác thực.
+                  <div className="flex aspect-[4/3] flex-col items-center justify-center p-6 text-center text-slate-400">
+                    <Camera className="h-9 w-9 text-slate-500" aria-hidden="true" />
+                    <p className="mt-2 text-xs leading-5">
+                      Chụp ảnh trực tiếp từ camera để tự động gắn tọa độ GPS và thời gian thực.
                     </p>
                   </div>
                 )}
@@ -819,111 +858,150 @@ export default function MobileAttendancePage() {
 
               <div className="mt-3 flex gap-2">
                 {!cameraActive ? (
-                  <button
-                    type="button"
+                  <Button
+                    variant={capturedPhoto ? "secondary" : "dark"}
+                    size="lg"
+                    className="w-full"
                     onClick={() => startCamera(facingMode)}
-                    className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                   >
-                    {capturedPhoto ? "Chụp lại ảnh khác" : "Mở Camera trực tiếp"}
-                  </button>
+                    {capturedPhoto ? (
+                      <>
+                        <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                        Chụp lại ảnh khác
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="h-4 w-4" aria-hidden="true" />
+                        Mở Camera trực tiếp
+                      </>
+                    )}
+                  </Button>
                 ) : (
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    className="w-full"
                     onClick={handleCapturePhoto}
-                    className="min-h-11 flex-1 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white"
                   >
-                    Chụp &amp; Đóng dấu địa điểm
-                  </button>
+                    <Camera className="h-4 w-4" aria-hidden="true" />
+                    Chụp &amp; Đóng dấu ảnh
+                  </Button>
                 )}
               </div>
 
               {capturedPhoto && (
-                <p className="mt-2 text-[11px] font-medium text-emerald-700">
-                  Đã đóng dấu GPS &amp; thời gian · Dung lượng tối ưu{" "}
-                  {Math.round(capturedPhoto.sizeBytes / 1024)} KB
-                </p>
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <StatusBadge tone="success" label="Ảnh đã sẵn sàng" />
+                  <span className="font-mono-tabular text-[11px] text-slate-500">
+                    {Math.round(capturedPhoto.sizeBytes / 1024)} KB
+                  </span>
+                </div>
               )}
-            </section>
+            </Surface>
 
-            {/* Nút hành động chính */}
+            {/* Hành động Check-in vs Check-out tách biệt hoàn toàn */}
             {!isSessionOpen ? (
-              <button
-                type="button"
-                disabled={submitting || !gps || !capturedPhoto}
+              <Button
+                variant="primary"
+                size="touch"
+                loading={submitting}
+                disabled={!gps || !capturedPhoto}
                 onClick={handleSubmitCheckIn}
-                className="min-h-13 w-full rounded-2xl bg-[#E11D2E] px-4 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-[#be123c] disabled:opacity-50"
+                className="w-full shadow-xs"
               >
-                {submitting ? "Đang gửi Check-in..." : "Xác nhận Check-in"}
-              </button>
+                <LogIn className="h-5 w-5" aria-hidden="true" />
+                {submitting ? "Đang gửi Check-in..." : "Xác nhận Check-in (Vào ca)"}
+              </Button>
             ) : (
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <Surface padding="md" className="space-y-4">
                 {todayRecord?.check_in_mode === "field" && (
-                  <div className="space-y-2 border-b border-slate-100 pb-3">
-                    <label
+                  <div className="space-y-2.5 border-b border-slate-100 pb-4">
+                    <FormField
                       htmlFor="visit-note"
-                      className="block text-xs font-semibold text-slate-700"
+                      label="Ghi nhận điểm ghé thăm hiện trường bổ sung"
                     >
-                      Ghi chú chặng ghé thăm hiện trường bổ sung
-                    </label>
-                    <input
-                      id="visit-note"
-                      type="text"
-                      value={fieldNote}
-                      onChange={(e) => setFieldNote(e.target.value)}
-                      placeholder="VD: Bàn giao thiết bị điểm số 2"
-                      className="min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
-                    />
-                    <button
-                      type="button"
-                      disabled={submitting}
+                      <Input
+                        id="visit-note"
+                        touch
+                        value={fieldNote}
+                        onChange={(e) => setFieldNote(e.target.value)}
+                        placeholder="VD: Bàn giao hồ sơ điểm B"
+                      />
+                    </FormField>
+                    <Button
+                      variant="secondary"
+                      size="lg"
+                      loading={submitting}
                       onClick={handleRecordFieldVisit}
-                      className="min-h-11 w-full rounded-xl border border-sky-300 bg-sky-50 px-3 text-xs font-semibold text-sky-900"
+                      className="w-full"
                     >
-                      Lưu chặng hiện trường bổ sung
-                    </button>
+                      Lưu điểm ghé thăm bổ sung
+                    </Button>
                   </div>
                 )}
 
-                <div>
-                  <label
-                    htmlFor="work-summary"
-                    className="block text-xs font-semibold text-slate-700"
-                  >
-                    Ghi chú kết quả công việc (tùy chọn)
-                  </label>
-                  <input
+                <FormField
+                  htmlFor="work-summary"
+                  label="Ghi chú công việc trong ca (tùy chọn)"
+                >
+                  <Input
                     id="work-summary"
-                    type="text"
+                    touch
                     value={workSummary}
                     onChange={(e) => setWorkSummary(e.target.value)}
-                    placeholder="Tóm tắt công việc trong ca"
-                    className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2 text-base"
+                    placeholder="Tóm tắt ngắn gọn kết quả ca làm việc"
                   />
-                </div>
+                </FormField>
 
-                <button
-                  type="button"
+                <Button
+                  variant="dark"
+                  size="touch"
                   disabled={submitting}
-                  onClick={handleCheckOut}
-                  className="min-h-13 w-full rounded-2xl bg-slate-900 px-4 py-3.5 text-base font-bold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
+                  onClick={() => checkOutConfirmRef.current?.showModal()}
+                  className="w-full"
                 >
-                  {submitting ? "Đang Check-out..." : "Xác nhận Check-out"}
-                </button>
-              </div>
+                  <LogOut className="h-5 w-5" aria-hidden="true" />
+                  Kết thúc ca (Check-out)
+                </Button>
+              </Surface>
             )}
           </>
+        ) : (
+          <Surface padding="md" className="text-center">
+            <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" aria-hidden="true" />
+            <h2 className="mt-2 text-base font-bold text-slate-900">
+              Đã hoàn tất chấm công hôm nay
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              Thời gian làm việc: <strong>{todayRecord?.actual_work_minutes ?? 0} phút</strong> ·
+              Công ghi nhận: <strong>{todayRecord?.day_credit ?? 0}</strong>
+            </p>
+            <div className="mt-4 flex justify-center gap-2">
+              <Link
+                href="/m/history"
+                className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                Xem lịch sử chấm công
+              </Link>
+              <Link
+                href="/m/leaves"
+                className="inline-flex min-h-11 items-center rounded-lg bg-[#dc2626] px-4 text-xs font-semibold text-white hover:bg-[#b91c1c]"
+              >
+                Đăng ký Tăng ca (OT)
+              </Link>
+            </div>
+          </Surface>
         )}
 
-        {isCompletedToday && (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center text-xs text-emerald-900">
-            <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-600" aria-hidden="true" />
-            <p className="mt-2 font-bold">Bạn đã hoàn tất chấm công hôm nay.</p>
-            <p className="mt-1">
-              Tổng thời gian: {todayRecord?.actual_work_minutes ?? 0} phút · Công ghi nhận:{" "}
-              {todayRecord?.day_credit ?? 0}
-            </p>
-          </div>
-        )}
+        <ConfirmDialog
+          dialogRef={checkOutConfirmRef}
+          titleId="checkout-confirm-title"
+          title="Xác nhận Check-out kết thúc ca"
+          description={`Ca hôm nay của bạn đã chạy được ${elapsedLabel}. Sau khi Check-out, bạn không thể tiếp tục Check-in lại trong ngày hôm nay.`}
+          confirmLabel="Xác nhận Check-out"
+          loading={submitting}
+          onConfirm={handleConfirmCheckOut}
+        />
       </div>
     </MobileShell>
   );

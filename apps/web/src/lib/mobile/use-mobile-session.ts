@@ -4,10 +4,18 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { EmployeeSummary, UserProfile } from "@chamcong/shared";
 
+export interface EmployeeOrgInfo {
+  branchName: string | null;
+  departmentName: string | null;
+  shiftName: string | null;
+  shiftWindow: string | null;
+}
+
 export interface MobileSessionState {
   loading: boolean;
   profile: UserProfile | null;
   employee: EmployeeSummary | null;
+  employeeOrg: EmployeeOrgInfo | null;
   allowedBranchIds: string[];
   error: string | null;
 }
@@ -18,6 +26,7 @@ export function useMobileSession(): MobileSessionState {
     loading: true,
     profile: null,
     employee: null,
+    employeeOrg: null,
     allowedBranchIds: [],
     error: null,
   });
@@ -39,6 +48,7 @@ export function useMobileSession(): MobileSessionState {
           error?: string;
           profile?: UserProfile;
           employee?: EmployeeSummary | null;
+          employeeOrg?: EmployeeOrgInfo | null;
           allowedBranchIds?: string[];
         };
 
@@ -53,6 +63,7 @@ export function useMobileSession(): MobileSessionState {
               loading: false,
               profile: null,
               employee: null,
+              employeeOrg: null,
               allowedBranchIds: [],
               error: data.error || "Không thể tải hồ sơ người dùng.",
             });
@@ -65,6 +76,7 @@ export function useMobileSession(): MobileSessionState {
             loading: false,
             profile: data.profile ?? null,
             employee: data.employee ?? null,
+            employeeOrg: data.employeeOrg ?? null,
             allowedBranchIds: data.allowedBranchIds ?? [],
             error: null,
           });
@@ -75,6 +87,7 @@ export function useMobileSession(): MobileSessionState {
             loading: false,
             profile: null,
             employee: null,
+            employeeOrg: null,
             allowedBranchIds: [],
             error: "Lỗi kết nối mạng.",
           });

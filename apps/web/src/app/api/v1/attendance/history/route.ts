@@ -13,6 +13,8 @@ export async function GET(request: Request) {
     const to = searchParams.get("to");
     const requestedEmployeeId = searchParams.get("employeeId");
     const branchId = searchParams.get("branchId");
+    const departmentId = searchParams.get("departmentId");
+    const search = searchParams.get("search")?.trim().toLowerCase() ?? "";
     const mode = searchParams.get("mode");
     const channel = searchParams.get("channel");
     const approvalStatus = searchParams.get("approvalStatus");
@@ -79,6 +81,31 @@ export async function GET(request: Request) {
       }
     } else if (requestedEmployeeId) {
       allowedEmployeeIds = [requestedEmployeeId];
+    }
+
+    if (ctx.profile.role !== "employee" && (departmentId || search)) {
+      let empFilterQuery = admin
+        .from("employees")
+        .select("id, employee_code, full_name, department_id");
+      if (allowedEmployeeIds) {
+        if (allowedEmployeeIds.length === 0) {
+          return NextResponse.json({ ok: true, items: [], total: 0, page, pageSize });
+        }
+        empFilterQuery = empFilterQuery.in("id", allowedEmployeeIds);
+      }
+      if (departmentId) {
+        empFilterQuery = empFilterQuery.eq("department_id", departmentId);
+      }
+      const { data: matchedEmps } = await empFilterQuery;
+      const filteredIds = (matchedEmps ?? [])
+        .filter((e) => {
+          if (!search) return true;
+          const name = String(e.full_name ?? "").toLowerCase();
+          const code = String(e.employee_code ?? "").toLowerCase();
+          return name.includes(search) || code.includes(search);
+        })
+        .map((e) => e.id as string);
+      allowedEmployeeIds = filteredIds;
     }
 
     if (allowedEmployeeIds && allowedEmployeeIds.length === 0) {

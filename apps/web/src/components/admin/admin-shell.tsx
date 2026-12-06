@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -10,17 +11,21 @@ import {
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
+  Menu,
+  ShieldAlert,
   Smartphone,
   Users,
+  X,
 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui";
 import { useAdminSession } from "@/lib/admin/use-admin-session";
 
 const ADMIN_NAV = [
   { href: "/admin", label: "Tổng quan", icon: LayoutDashboard },
-  { href: "/admin/attendance", label: "Chấm công & Ảnh GPS", icon: ClipboardList },
-  { href: "/admin/approvals", label: "Duyệt Phép & Giải trình", icon: CalendarCheck2 },
-  { href: "/admin/organization", label: "Chi nhánh & Chính sách", icon: Building2 },
-  { href: "/admin/employees", label: "Hồ sơ Nhân sự", icon: Users },
+  { href: "/admin/attendance", label: "Bảng chấm công", icon: ClipboardList },
+  { href: "/admin/approvals", label: "Duyệt yêu cầu", icon: CalendarCheck2 },
+  { href: "/admin/employees", label: "Nhân sự", icon: Users },
+  { href: "/admin/organization", label: "Ca & Chi nhánh", icon: Building2 },
   { href: "/admin/payroll", label: "Bảng lương & Xuất tệp", icon: FileSpreadsheet },
 ];
 
@@ -28,38 +33,49 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const session = useAdminSession();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const logoutConfirmRef = useRef<HTMLDialogElement>(null);
 
   async function handleLogout() {
-    await fetch("/api/v1/auth/logout", { method: "POST" });
-    router.replace("/m/login");
-    router.refresh();
+    setLoggingOut(true);
+    try {
+      await fetch("/api/v1/auth/logout", { method: "POST" });
+      router.replace("/m/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   if (session.loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#f4f7fb] text-sm font-medium text-slate-600">
-        Đang tải cổng quản trị...
+      <div className="flex min-h-dvh items-center justify-center bg-[#f8fafc] text-sm font-medium text-slate-600">
+        Đang tải không gian quản trị...
       </div>
     );
   }
 
   if (session.forbidden) {
     return (
-      <div className="vdcd-tech-surface flex min-h-dvh items-center justify-center p-6">
-        <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-          <h1 className="text-lg font-bold text-slate-900">
+      <div className="flex min-h-dvh items-center justify-center bg-[#f8fafc] p-6">
+        <div className="max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center shadow-xs">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-[#dc2626]">
+            <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h1 className="mt-3 text-lg font-bold text-slate-900">
             Không có quyền truy cập Quản trị
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Tài khoản nhân viên chỉ sử dụng cổng Mobile Web để chấm công, gửi đơn và
-            xem bảng lương cá nhân.
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            Tài khoản nhân viên chỉ sử dụng cổng Mobile Web để chấm công, theo dõi lịch sử,
+            gửi đơn từ và xem bảng lương cá nhân.
           </p>
           <Link
             href="/m"
-            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#E11D2E] px-5 text-sm font-semibold text-white"
+            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#dc2626] px-5 text-sm font-semibold text-white hover:bg-[#b91c1c]"
           >
             <Smartphone className="h-4 w-4" aria-hidden="true" />
-            Chuyển sang Mobile Web
+            Về cổng Nhân viên
           </Link>
         </div>
       </div>
@@ -68,8 +84,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (session.error) {
     return (
-      <div className="flex min-h-dvh items-center justify-center p-6">
-        <div className="rounded-2xl border border-red-200 bg-white p-6 text-sm text-red-800">
+      <div className="flex min-h-dvh items-center justify-center bg-[#f8fafc] p-6">
+        <div className="rounded-xl border border-red-200 bg-white p-6 text-sm text-red-800 shadow-xs">
           {session.error}
         </div>
       </div>
@@ -86,31 +102,35 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return true;
   });
 
+  const branchLabel =
+    session.profile?.role === "superadmin"
+      ? "Toàn hệ thống (Superadmin)"
+      : session.adminBranches.length > 0
+        ? session.adminBranches.map((b) => b.name).join(", ")
+        : "Phạm vi quản lý";
+
   return (
-    <div className="flex min-h-dvh bg-[#f4f7fb]">
-      <aside className="hidden w-68 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
+    <div className="flex min-h-dvh bg-[#f8fafc]">
+      {/* Desktop Sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
         <div className="border-b border-slate-200 px-5 py-4">
-          <p className="text-sm font-extrabold tracking-tight text-slate-900">
-            Quản trị Chấm công
-          </p>
-          <p className="mt-1 text-xs font-semibold text-slate-600">
-            {session.profile?.role === "superadmin"
-              ? "Chế độ Superadmin · Toàn hệ thống"
-              : session.adminBranches.length > 0
-                ? `Chi nhánh: ${session.adminBranches.map((b) => b.name).join(", ")}`
-                : "Cổng Quản trị Chi nhánh"}
-          </p>
-          <div className="mt-2 h-0.5 w-12 rounded-full bg-[#E11D2E]" />
+          <div className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#dc2626]" aria-hidden="true" />
+            <p className="text-sm font-bold tracking-tight text-slate-900">
+              Quản trị Chấm công
+            </p>
+          </div>
+          <p className="mt-1 truncate text-xs text-slate-500">{branchLabel}</p>
         </div>
 
         <nav aria-label="Điều hướng quản trị" className="flex-1 space-y-1 p-3">
           {session.profile?.role === "superadmin" && (
             <Link
               href="/superadmin"
-              className="mb-2 flex items-center gap-2.5 rounded-xl bg-slate-900 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+              className="mb-3 flex min-h-10 items-center gap-2.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
             >
-              <Crown className="h-4 w-4 shrink-0 text-[#E11D2E]" aria-hidden="true" />
-              <span>← Cổng Superadmin</span>
+              <Crown className="h-4 w-4 shrink-0 text-[#dc2626]" aria-hidden="true" />
+              <span>Quay lại Superadmin</span>
             </Link>
           )}
           {visibleNav.map((item) => {
@@ -123,108 +143,151 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-10 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                   active
-                    ? "bg-red-50 text-[#E11D2E]"
-                    : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                    ? "bg-red-50 font-semibold text-[#dc2626]"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        <div className="space-y-2 border-t border-slate-200 p-4">
-          <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs">
-            <p className="font-bold text-slate-900">
+        <div className="space-y-3 border-t border-slate-200 p-4">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-slate-900">
               {session.employee?.full_name || session.profile?.email}
             </p>
-            <p className="uppercase text-slate-500">
-              Vai trò: {session.profile?.role}
+            <p className="mt-0.5 text-[11px] uppercase text-slate-500">
+              {session.profile?.role}
             </p>
           </div>
           <div className="flex gap-2">
             <Link
               href="/m"
-              className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              Mobile Web
+              Cổng Nhân viên
             </Link>
             <button
               type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center justify-center rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              onClick={() => logoutConfirmRef.current?.showModal()}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
               aria-label="Đăng xuất"
             >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
       </aside>
 
+      {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="border-b border-slate-200 bg-white px-5 py-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-base font-bold text-slate-900">
-                {session.profile?.role === "admin" && session.adminBranches.length > 0
-                  ? `Quản trị Chi nhánh: ${session.adminBranches.map((b) => `${b.code} · ${b.name}`).join(" / ")}`
-                  : "Cổng Hành chính – Nhân sự Đa Chi nhánh"}
-              </h1>
-              <p className="text-xs text-slate-500">
-                {session.profile?.role === "admin"
-                  ? "Phạm vi thao tác được giới hạn trong chi nhánh được Superadmin phân công"
-                  : "Múi giờ chuẩn: Asia/Ho_Chi_Minh · Tiền tệ: VND"}
-              </p>
+        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu điều hướng"}
+                aria-expanded={mobileMenuOpen}
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 lg:hidden"
+              >
+                {mobileMenuOpen ? (
+                  <X className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Menu className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base">
+                  {session.profile?.role === "admin" && session.adminBranches.length > 0
+                    ? `Chi nhánh: ${session.adminBranches.map((b) => b.name).join(" · ")}`
+                    : "Cổng Quản trị Chấm công & Nhân sự"}
+                </h1>
+                <p className="truncate text-[11px] text-slate-500">
+                  Múi giờ Asia/Ho_Chi_Minh · Đơn vị VND
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2 lg:hidden">
+
+            <div className="flex shrink-0 items-center gap-2">
               <Link
                 href="/m"
-                className="rounded-lg bg-[#E11D2E] px-3 py-1.5 text-xs font-semibold text-white"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 lg:hidden"
               >
-                Mobile Web
+                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Mobile</span>
               </Link>
               <button
                 type="button"
-                onClick={handleLogout}
-                className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+                onClick={() => logoutConfirmRef.current?.showModal()}
+                className="inline-flex min-h-9 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 lg:hidden"
               >
                 Thoát
               </button>
             </div>
           </div>
 
-          {/* Thanh điều hướng nhanh trên Tablet / Mobile */}
-          <nav
-            aria-label="Điều hướng quản trị thu gọn"
-            className="mt-3 flex gap-1.5 overflow-x-auto pb-1 lg:hidden"
-          >
-            {visibleNav.map((item) => {
-              const active =
-                item.href === "/admin"
-                  ? pathname === "/admin"
-                  : pathname.startsWith(item.href);
-              return (
+          {/* Mobile / Tablet Collapsible Menu */}
+          {mobileMenuOpen && (
+            <nav
+              aria-label="Menu quản trị di động"
+              className="mt-3 grid gap-1 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:hidden"
+            >
+              {session.profile?.role === "superadmin" && (
                 <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    active
-                      ? "bg-[#E11D2E] text-white"
-                      : "bg-slate-100 text-slate-700"
-                  }`}
+                  href="/superadmin"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-11 items-center gap-2 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"
                 >
-                  {item.label}
+                  <Crown className="h-4 w-4 text-[#dc2626]" aria-hidden="true" />
+                  Cổng Superadmin
                 </Link>
-              );
-            })}
-          </nav>
+              )}
+              {visibleNav.map((item) => {
+                const Icon = item.icon;
+                const active =
+                  item.href === "/admin"
+                    ? pathname === "/admin"
+                    : pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-xs font-semibold ${
+                      active
+                        ? "bg-red-50 text-[#dc2626]"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
         </header>
 
-        <main className="flex-1 p-5 sm:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
       </div>
+
+      <ConfirmDialog
+        dialogRef={logoutConfirmRef}
+        titleId="admin-logout-title"
+        title="Xác nhận đăng xuất"
+        description="Phiên quản trị hiện tại sẽ kết thúc và chuyển về trang đăng nhập."
+        confirmLabel="Đăng xuất"
+        danger
+        loading={loggingOut}
+        onConfirm={handleLogout}
+      />
     </div>
   );
 }

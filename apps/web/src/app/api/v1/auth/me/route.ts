@@ -53,10 +53,47 @@ export async function GET(request: Request) {
       adminBranches = (bRows ?? []) as Array<{ id: string; code: string; name: string }>;
     }
 
+    let employeeOrg: {
+      branchName: string | null;
+      departmentName: string | null;
+      shiftName: string | null;
+      shiftWindow: string | null;
+    } | null = null;
+    if (ctx.employee) {
+      const [{ data: br }, { data: dept }, { data: sh }] = await Promise.all([
+        admin
+          .from("branches")
+          .select("name")
+          .eq("id", ctx.employee.primary_branch_id)
+          .maybeSingle(),
+        admin
+          .from("departments")
+          .select("name")
+          .eq("id", ctx.employee.department_id)
+          .maybeSingle(),
+        ctx.employee.default_shift_id
+          ? admin
+              .from("shifts")
+              .select("name, start_time, end_time")
+              .eq("id", ctx.employee.default_shift_id)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+      employeeOrg = {
+        branchName: (br?.name as string | undefined) ?? null,
+        departmentName: (dept?.name as string | undefined) ?? null,
+        shiftName: (sh?.name as string | undefined) ?? null,
+        shiftWindow: sh
+          ? `${String(sh.start_time).slice(0, 5)} – ${String(sh.end_time).slice(0, 5)}`
+          : null,
+      };
+    }
+
     return NextResponse.json({
       ok: true,
       profile: ctx.profile,
       employee: ctx.employee,
+      employeeOrg,
       managerScopes: ctx.managerScopes,
       adminBranchIds: ctx.adminBranchIds,
       adminBranches,

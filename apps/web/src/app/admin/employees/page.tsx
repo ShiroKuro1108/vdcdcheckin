@@ -47,6 +47,8 @@ export default function AdminEmployeesPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [deptFilter, setDeptFilter] = useState("");
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
     null,
   );
@@ -322,7 +324,48 @@ export default function AdminEmployeesPage() {
         </div>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              aria-label="Tìm nhân viên theo tên, mã hoặc email"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm mã NV, họ tên, email..."
+              className="min-h-10 w-64 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400"
+            />
+            <select
+              aria-label="Lọc theo phòng ban"
+              value={deptFilter}
+              onChange={(e) => setDeptFilter(e.target.value)}
+              className="min-h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
+            >
+              <option value="">Tất cả phòng ban</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <span className="text-xs text-slate-500 tabular-nums">
+            {
+              employees.filter((emp) => {
+                const q = searchQuery.trim().toLowerCase();
+                const matchSearch =
+                  !q ||
+                  emp.full_name.toLowerCase().includes(q) ||
+                  emp.employee_code.toLowerCase().includes(q) ||
+                  emp.work_email.toLowerCase().includes(q);
+                const matchDept = !deptFilter || emp.department_id === deptFilter;
+                return matchSearch && matchDept;
+              }).length
+            }{" "}
+            / {employees.length} nhân sự
+          </span>
+        </div>
+
         <div tabIndex={0} role="region" aria-label="Danh sách nhân sự" className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
@@ -350,7 +393,18 @@ export default function AdminEmployeesPage() {
                   </td>
                 </tr>
               ) : (
-                employees.map((emp) => (
+                employees
+                  .filter((emp) => {
+                    const q = searchQuery.trim().toLowerCase();
+                    const matchSearch =
+                      !q ||
+                      emp.full_name.toLowerCase().includes(q) ||
+                      emp.employee_code.toLowerCase().includes(q) ||
+                      emp.work_email.toLowerCase().includes(q);
+                    const matchDept = !deptFilter || emp.department_id === deptFilter;
+                    return matchSearch && matchDept;
+                  })
+                  .map((emp) => (
                   <tr key={emp.id} className="hover:bg-slate-50/70">
                     <td className="px-3 py-2.5 font-bold text-slate-900">
                       {emp.employee_code}

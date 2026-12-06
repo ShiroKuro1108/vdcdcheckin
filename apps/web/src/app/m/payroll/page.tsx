@@ -2,8 +2,18 @@
 
 import { useEffect, useState } from "react";
 import type { PayrollDailyBreakdown, PayrollPeriod } from "@chamcong/shared";
-import { Download, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
+import { Download, FileSpreadsheet, FileText } from "lucide-react";
 import { MobileShell } from "@/components/mobile/mobile-shell";
+import {
+  AlertBanner,
+  Button,
+  EmptyState,
+  FormField,
+  LoadingState,
+  RequestStatusBadge,
+  Select,
+  Surface,
+} from "@/components/ui";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
 
 interface PayrollItemDetail {
@@ -30,6 +40,16 @@ interface PayrollItemDetail {
   adjustment_note: string | null;
   daily_breakdown: PayrollDailyBreakdown[];
 }
+
+const DAY_CLASS_LABELS: Record<string, string> = {
+  full_day: "Đủ công",
+  half_day: "Nửa công",
+  paid_leave: "Phép hưởng lương",
+  unpaid_leave: "Nghỉ không lương",
+  holiday: "Nghỉ lễ",
+  weekly_off: "Nghỉ tuần",
+  absent: "Vắng mặt",
+};
 
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat("vi-VN").format(Math.round(amount))} đ`;
@@ -68,9 +88,7 @@ export default function MobilePayrollPage() {
   }, [session.employee]);
 
   useEffect(() => {
-    if (!selectedPeriodId) {
-      return;
-    }
+    if (!selectedPeriodId) return;
 
     let active = true;
     async function loadDetail() {
@@ -100,7 +118,7 @@ export default function MobilePayrollPage() {
       );
       if (!res.ok) {
         const err = (await res.json()) as { error?: string };
-        setErrorMsg(err.error || "Không thể xuất bảng lương.");
+        setErrorMsg(err.error || "Không thể xuất phiếu lương.");
         return;
       }
 
@@ -115,11 +133,13 @@ export default function MobilePayrollPage() {
       link.remove();
       URL.revokeObjectURL(url);
     } catch {
-      setErrorMsg("Lỗi kết nối khi tải bảng lương.");
+      setErrorMsg("Lỗi kết nối khi tải phiếu lương.");
     } finally {
       setDownloadingFormat(null);
     }
   }
+
+  const activePeriod = periods.find((p) => p.id === selectedPeriodId) ?? null;
 
   return (
     <MobileShell
@@ -128,74 +148,74 @@ export default function MobilePayrollPage() {
     >
       <div className="space-y-4">
         <div>
-          <h2 className="text-base font-bold text-slate-900">Bảng lương cá nhân</h2>
+          <h1 className="text-base font-bold text-slate-900">Phiếu lương cá nhân</h1>
           <p className="text-xs text-slate-500">
-            Đối chiếu công – lương theo kỳ và xuất trực tiếp về điện thoại
+            Đối chiếu công, phụ cấp tăng ca và tải phiếu lương chính thức
           </p>
         </div>
 
         {loading || session.loading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="h-6 w-6 animate-spin text-[#E11D2E]" aria-hidden="true" />
-          </div>
+          <LoadingState label="Đang tải danh sách kỳ lương..." />
         ) : periods.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
-            Chưa có kỳ lương nào được phát hành.
-          </div>
+          <EmptyState
+            icon={<FileSpreadsheet className="h-7 w-7" aria-hidden="true" />}
+            title="Chưa có kỳ lương được phát hành"
+            description="Phiếu lương sẽ hiển thị tại đây sau khi HR phát hành bảng lương."
+          />
         ) : (
           <>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-              <label
-                htmlFor="payroll-period-select"
-                className="block text-xs font-semibold text-slate-700"
-              >
-                Chọn kỳ lương
-              </label>
-              <select
-                id="payroll-period-select"
-                value={selectedPeriodId}
-                onChange={(e) => setSelectedPeriodId(e.target.value)}
-                className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900"
-              >
-                {periods.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title} ({p.period_code}) · {p.status}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {errorMsg && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                {errorMsg}
+            <Surface padding="md">
+              <div className="flex items-end justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <FormField htmlFor="payroll-period-select" label="Chọn kỳ lương">
+                    <Select
+                      id="payroll-period-select"
+                      touch
+                      value={selectedPeriodId}
+                      onChange={(e) => setSelectedPeriodId(e.target.value)}
+                    >
+                      {periods.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title} ({p.period_code})
+                        </option>
+                      ))}
+                    </Select>
+                  </FormField>
+                </div>
+                {activePeriod && (
+                  <div className="pb-1.5">
+                    <RequestStatusBadge status={activePeriod.status} />
+                  </div>
+                )}
               </div>
-            )}
+            </Surface>
+
+            {errorMsg && <AlertBanner tone="error" message={errorMsg} />}
 
             {item ? (
               <>
-                {/* Thẻ Thực lĩnh nổi bật */}
-                <section className="rounded-2xl border border-slate-200 bg-slate-900 p-5 text-white shadow-sm">
+                <div className="rounded-xl border border-slate-900 bg-slate-900 p-5 text-white shadow-xs">
                   <p className="text-xs font-medium text-slate-300">Thực lĩnh kỳ này</p>
-                  <p className="mt-1 text-2xl font-extrabold tracking-tight text-white">
+                  <p className="mt-1 text-2xl font-extrabold tracking-tight tabular-nums text-white">
                     {formatVnd(item.net_pay)}
                   </p>
-                  <div className="mt-3 h-0.5 w-16 rounded-full bg-[#E11D2E]" />
 
                   <div className="mt-4 grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="md"
+                      loading={downloadingFormat === "pdf"}
                       disabled={downloadingFormat !== null}
                       onClick={() => handleExport("pdf")}
-                      className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl bg-[#E11D2E] px-2 text-xs font-bold text-white hover:bg-[#be123c] disabled:opacity-60"
                     >
                       <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                      {downloadingFormat === "pdf" ? "..." : "Xuất PDF"}
-                    </button>
+                      PDF
+                    </Button>
                     <button
                       type="button"
                       disabled={downloadingFormat !== null}
                       onClick={() => handleExport("xlsx")}
-                      className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl bg-white/15 px-2 text-xs font-bold text-white hover:bg-white/25 disabled:opacity-60"
+                      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-2 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
                     >
                       <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
                       {downloadingFormat === "xlsx" ? "..." : "Excel"}
@@ -204,51 +224,52 @@ export default function MobilePayrollPage() {
                       type="button"
                       disabled={downloadingFormat !== null}
                       onClick={() => handleExport("csv")}
-                      className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl bg-white/15 px-2 text-xs font-bold text-white hover:bg-white/25 disabled:opacity-60"
+                      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-2 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       {downloadingFormat === "csv" ? "..." : "CSV"}
                     </button>
                   </div>
-                </section>
+                </div>
 
-                {/* Chi tiết thu nhập & công */}
-                <section className="rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-xs">
-                  <h3 className="font-bold text-slate-900">Chi tiết công &amp; thu nhập</h3>
-                  <dl className="mt-3 space-y-2 text-slate-600">
-                    <div className="flex justify-between">
+                <Surface padding="md" className="text-xs">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Chi tiết công &amp; thu nhập
+                  </h2>
+                  <dl className="mt-3 space-y-2.5 text-slate-600 tabular-nums">
+                    <div className="flex justify-between gap-2">
                       <dt>Công chuẩn / Đủ công / Nửa công</dt>
                       <dd className="font-semibold text-slate-900">
                         {item.standard_workdays} / {item.full_days} / {item.half_days}
                       </dd>
                     </div>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <dt>Hiện trường / WFH / Phép hưởng lương</dt>
                       <dd className="font-semibold text-slate-900">
                         {item.field_days} / {item.wfh_days} / {item.paid_leave_days}
                       </dd>
                     </div>
-                    <div className="flex justify-between border-t border-slate-100 pt-2">
+                    <div className="flex justify-between gap-2 border-t border-slate-100 pt-2.5">
                       <dt>Lương cơ bản (mức kỳ)</dt>
                       <dd className="font-semibold text-slate-900">{formatVnd(item.base_salary)}</dd>
                     </div>
-                    <div className="flex justify-between">
-                      <dt>Phụ cấp cố định + Hiện trường</dt>
+                    <div className="flex justify-between gap-2">
+                      <dt>Phụ cấp cố định &amp; Hiện trường</dt>
                       <dd className="font-semibold text-slate-900">
                         {formatVnd(item.fixed_allowance + item.field_allowance)}
                       </dd>
                     </div>
-                    <div className="flex justify-between">
-                      <dt>Tiền tăng ca ({item.overtime_minutes} phút)</dt>
+                    <div className="flex justify-between gap-2">
+                      <dt>Phụ cấp tăng ca ({item.overtime_minutes} phút)</dt>
                       <dd className="font-semibold text-slate-900">{formatVnd(item.overtime_pay)}</dd>
                     </div>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <dt>Thưởng / Cộng bổ sung</dt>
                       <dd className="font-semibold text-emerald-700">
                         +{formatVnd(item.manual_bonus)}
                       </dd>
                     </div>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <dt>Khấu trừ</dt>
                       <dd className="font-semibold text-red-700">
                         -{formatVnd(item.manual_deduction)}
@@ -256,27 +277,30 @@ export default function MobilePayrollPage() {
                     </div>
                   </dl>
                   {item.adjustment_note && (
-                    <p className="mt-2 rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600">
-                      Ghi chú: {item.adjustment_note}
+                    <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                      Ghi chú điều chỉnh: {item.adjustment_note}
                     </p>
                   )}
-                </section>
+                </Surface>
 
-                {/* Bảng đối chiếu từng ngày */}
                 {item.daily_breakdown && item.daily_breakdown.length > 0 && (
-                  <section className="rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-xs">
-                    <h3 className="font-bold text-slate-900">Đối chiếu từng ngày công</h3>
-                    <div className="mt-2.5 max-h-64 overflow-y-auto divide-y divide-slate-100">
+                  <Surface padding="md" className="text-xs">
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Đối chiếu từng ngày công
+                    </h2>
+                    <div className="mt-2.5 max-h-64 divide-y divide-slate-100 overflow-y-auto">
                       {item.daily_breakdown.map((d) => (
-                        <div key={d.date} className="flex items-center justify-between py-2">
+                        <div key={d.date} className="flex items-center justify-between py-2.5">
                           <div>
-                            <p className="font-semibold text-slate-900">{d.date}</p>
+                            <p className="font-mono-tabular font-semibold text-slate-900">
+                              {d.date}
+                            </p>
                             <p className="text-[11px] text-slate-500">
-                              {d.classification}
-                              {d.mode ? ` (${d.mode})` : ""}
+                              {DAY_CLASS_LABELS[d.classification] ?? d.classification}
+                              {d.mode ? ` · ${d.mode}` : ""}
                             </p>
                           </div>
-                          <div className="text-right">
+                          <div className="text-right tabular-nums">
                             <p className="font-bold text-slate-900">Công: {d.credit}</p>
                             <p className="text-[11px] text-slate-500">
                               Muộn {d.lateMinutes}p · OT {d.overtimeMinutes}p
@@ -285,13 +309,11 @@ export default function MobilePayrollPage() {
                         </div>
                       ))}
                     </div>
-                  </section>
+                  </Surface>
                 )}
               </>
             ) : (
-              <p className="rounded-2xl border border-slate-200 bg-white p-5 text-center text-xs text-slate-500">
-                Không có dữ liệu phiếu lương cá nhân trong kỳ này.
-              </p>
+              <EmptyState title="Không có dữ liệu phiếu lương cá nhân trong kỳ này" />
             )}
           </>
         )}

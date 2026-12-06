@@ -1,14 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   LeaveDurationType,
   LeaveRequestRecord,
   LeaveType,
   OvertimeRequestRecord,
 } from "@chamcong/shared";
-import { Loader2, Pencil } from "lucide-react";
+import { CalendarDays, Clock, Laptop, Pencil, Trash2 } from "lucide-react";
 import { MobileShell } from "@/components/mobile/mobile-shell";
+import {
+  AlertBanner,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  FormField,
+  Input,
+  LoadingState,
+  RequestStatusBadge,
+  Select,
+  Surface,
+  Textarea,
+} from "@/components/ui";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
 
 interface WfhItem {
@@ -17,6 +30,15 @@ interface WfhItem {
   reason: string;
   status: string;
 }
+
+const LEAVE_TYPE_LABELS: Record<LeaveType, string> = {
+  annual: "Phép năm",
+  sick: "Nghỉ ốm",
+  personal: "Việc riêng",
+  unpaid: "Không lương",
+  compensatory: "Nghỉ bù",
+  statutory: "Chế độ",
+};
 
 function calculateHoursDiff(start: string, end: string): string {
   const [sh = "0", sm = "0"] = start.split(":");
@@ -54,8 +76,11 @@ export default function MobileLeavesPage() {
   const [wfhDate, setWfhDate] = useState(new Date().toISOString().slice(0, 10));
   const [wfhReason, setWfhReason] = useState("");
 
+  const withdrawConfirmRef = useRef<HTMLDialogElement>(null);
+  const [withdrawTarget, setWithdrawTarget] = useState<LeaveRequestRecord | null>(null);
+
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
     null,
   );
 
@@ -143,19 +168,19 @@ export default function MobileLeavesPage() {
       };
 
       if (!res.ok || !data.ok) {
-        setFeedback({ type: "err", text: data.error || "Lưu đơn nghỉ phép thất bại." });
+        setFeedback({ type: "error", text: data.error || "Lưu đơn nghỉ phép thất bại." });
         return;
       }
 
       const sandwichNote =
         data.sandwichPreview && data.sandwichPreview.length > 0
-          ? ` (Lưu ý: chính sách Sandwich Rule có thể áp dụng thêm ${data.sandwichPreview.reduce((s, i) => s + i.deductedDays, 0)} ngày nghỉ xen kẽ khi duyệt).`
+          ? ` (Lưu ý Sandwich Rule: cộng thêm ${data.sandwichPreview.reduce((s, i) => s + i.deductedDays, 0)} ngày xen kẽ khi duyệt).`
           : "";
 
       setEditingLeaveId(null);
       setReason("");
       setFeedback({
-        type: "ok",
+        type: "success",
         text: isEditing
           ? "Đã cập nhật đơn nghỉ phép đang chờ duyệt."
           : `Đã gửi đơn nghỉ phép thành công.${sandwichNote}`,
@@ -164,6 +189,24 @@ export default function MobileLeavesPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleConfirmWithdrawLeave() {
+    if (!withdrawTarget) return;
+    setSubmitting(true);
+    const res = await fetch(`/api/v1/leaves/${withdrawTarget.id}/withdraw`, {
+      method: "POST",
+    });
+    const data = (await res.json()) as { ok?: boolean; error?: string };
+    setSubmitting(false);
+    withdrawConfirmRef.current?.close();
+    setWithdrawTarget(null);
+    if (!res.ok || !data.ok) {
+      setFeedback({ type: "error", text: data.error || "Không thể rút/hủy đơn." });
+      return;
+    }
+    setFeedback({ type: "success", text: "Đã cập nhật trạng thái đơn nghỉ phép." });
+    await loadData();
   }
 
   async function handleSubmitOvertime(event: React.FormEvent<HTMLFormElement>) {
@@ -187,34 +230,21 @@ export default function MobileLeavesPage() {
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
-        setFeedback({ type: "err", text: data.error || "Lưu phiếu tăng ca thất bại." });
+        setFeedback({ type: "error", text: data.error || "Lưu phiếu tăng ca thất bại." });
         return;
       }
       setEditingOtId(null);
       setOtReason("");
       setFeedback({
-        type: "ok",
+        type: "success",
         text: isEditing
           ? "Đã cập nhật phiếu đăng ký tăng ca."
-          : "Đã gửi phiếu đăng ký tăng ca (OT) chờ HR duyệt.",
+          : "Đã gửi phiếu đăng ký tăng ca (OT) chờ duyệt.",
       });
       await loadData();
     } finally {
       setSubmitting(false);
     }
-  }
-
-  async function handleWithdrawLeave(id: string) {
-    setSubmitting(true);
-    const res = await fetch(`/api/v1/leaves/${id}/withdraw`, { method: "POST" });
-    const data = (await res.json()) as { ok?: boolean; error?: string };
-    setSubmitting(false);
-    if (!res.ok || !data.ok) {
-      setFeedback({ type: "err", text: data.error || "Không thể rút/hủy đơn." });
-      return;
-    }
-    setFeedback({ type: "ok", text: "Đã cập nhật trạng thái đơn nghỉ phép." });
-    await loadData();
   }
 
   async function handleSubmitWfh(event: React.FormEvent<HTMLFormElement>) {
@@ -234,14 +264,14 @@ export default function MobileLeavesPage() {
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
-        setFeedback({ type: "err", text: data.error || "Lưu đăng ký WFH thất bại." });
+        setFeedback({ type: "error", text: data.error || "Lưu đăng ký WFH thất bại." });
         return;
       }
       setEditingWfhId(null);
       setWfhReason("");
       setFeedback({
-        type: "ok",
-        text: isEditing ? "Đã cập nhật đăng ký WFH." : "Đã gửi đăng ký WFH chờ duyệt.",
+        type: "success",
+        text: isEditing ? "Đã cập nhật đơn WFH." : "Đã gửi đăng ký WFH chờ duyệt.",
       });
       await loadData();
     } finally {
@@ -255,205 +285,181 @@ export default function MobileLeavesPage() {
       employeeCode={session.employee?.employee_code}
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-white p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab("leave")}
-            className={`min-h-10 rounded-lg text-xs font-bold ${
-              activeTab === "leave"
-                ? "bg-[#E11D2E] text-white"
-                : "text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            Nghỉ phép
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("overtime")}
-            className={`min-h-10 rounded-lg text-xs font-bold ${
-              activeTab === "overtime"
-                ? "bg-[#E11D2E] text-white"
-                : "text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            Tăng ca (OT)
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("wfh")}
-            className={`min-h-10 rounded-lg text-xs font-bold ${
-              activeTab === "wfh"
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            WFH
-          </button>
+        <div>
+          <h1 className="text-base font-bold text-slate-900">Đơn từ &amp; Tăng ca</h1>
+          <p className="text-xs text-slate-500">
+            Tạo mới hoặc chỉnh sửa các phiếu khi đang ở trạng thái chờ duyệt
+          </p>
         </div>
 
-        {feedback && (
-          <div
-            role="status"
-            className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
-              feedback.type === "ok"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                : "border-red-200 bg-red-50 text-red-900"
-            }`}
-          >
-            {feedback.text}
-          </div>
-        )}
+        {/* Tab chọn loại đơn */}
+        <div
+          role="tablist"
+          aria-label="Phân loại đơn từ"
+          className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1"
+        >
+          {[
+            { id: "leave" as const, label: "Nghỉ phép", icon: CalendarDays },
+            { id: "overtime" as const, label: "Tăng ca (OT)", icon: Clock },
+            { id: "wfh" as const, label: "WFH", icon: Laptop },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors ${
+                  active
+                    ? "bg-[#dc2626] text-white"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {feedback && <AlertBanner tone={feedback.type} message={feedback.text} />}
 
         {activeTab === "leave" ? (
           <>
-            <form
-              onSubmit={handleSubmitLeave}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-900">
-                  {editingLeaveId ? "Chỉnh sửa đơn nghỉ phép" : "Tạo đơn nghỉ phép mới"}
-                </h2>
-                {editingLeaveId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingLeaveId(null);
-                      setReason("");
-                    }}
-                    className="text-xs font-semibold text-slate-600 hover:underline"
-                  >
-                    Hủy sửa
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label htmlFor="leave-type" className="block text-xs font-semibold text-slate-700">
-                    Loại phép
-                  </label>
-                  <select
-                    id="leave-type"
-                    value={leaveType}
-                    onChange={(e) => setLeaveType(e.target.value as LeaveType)}
-                    className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
-                  >
-                    <option value="annual">Phép năm</option>
-                    <option value="sick">Nghỉ ốm</option>
-                    <option value="personal">Việc riêng</option>
-                    <option value="unpaid">Không lương</option>
-                    <option value="compensatory">Nghỉ bù</option>
-                    <option value="statutory">Chế độ</option>
-                  </select>
+            <Surface padding="md">
+              <form onSubmit={handleSubmitLeave} className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {editingLeaveId ? "Chỉnh sửa đơn nghỉ phép" : "Tạo đơn nghỉ phép"}
+                  </h2>
+                  {editingLeaveId && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setEditingLeaveId(null);
+                        setReason("");
+                      }}
+                    >
+                      Hủy sửa
+                    </Button>
+                  )}
                 </div>
 
-                <div>
-                  <label htmlFor="leave-duration" className="block text-xs font-semibold text-slate-700">
-                    Hình thức
-                  </label>
-                  <select
-                    id="leave-duration"
-                    value={durationType}
-                    onChange={(e) => setDurationType(e.target.value as LeaveDurationType)}
-                    className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-sm"
-                  >
-                    <option value="full_day">Cả ngày</option>
-                    <option value="half_morning">Nửa ngày (Sáng)</option>
-                    <option value="half_afternoon">Nửa ngày (Chiều)</option>
-                  </select>
-                </div>
-              </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <FormField htmlFor="leave-type" label="Loại phép" required>
+                    <Select
+                      id="leave-type"
+                      touch
+                      value={leaveType}
+                      onChange={(e) => setLeaveType(e.target.value as LeaveType)}
+                    >
+                      <option value="annual">Phép năm</option>
+                      <option value="sick">Nghỉ ốm</option>
+                      <option value="personal">Việc riêng</option>
+                      <option value="unpaid">Không lương</option>
+                      <option value="compensatory">Nghỉ bù</option>
+                      <option value="statutory">Chế độ</option>
+                    </Select>
+                  </FormField>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label htmlFor="leave-start" className="block text-xs font-semibold text-slate-700">
-                    Từ ngày
-                  </label>
-                  <input
-                    id="leave-start"
-                    type="date"
-                    required
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-2.5 text-sm"
-                  />
+                  <FormField htmlFor="leave-duration" label="Thời lượng" required>
+                    <Select
+                      id="leave-duration"
+                      touch
+                      value={durationType}
+                      onChange={(e) => setDurationType(e.target.value as LeaveDurationType)}
+                    >
+                      <option value="full_day">Cả ngày</option>
+                      <option value="half_morning">Nửa ngày (Sáng)</option>
+                      <option value="half_afternoon">Nửa ngày (Chiều)</option>
+                    </Select>
+                  </FormField>
                 </div>
-                {durationType === "full_day" && (
-                  <div>
-                    <label htmlFor="leave-end" className="block text-xs font-semibold text-slate-700">
-                      Đến ngày
-                    </label>
-                    <input
-                      id="leave-end"
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <FormField htmlFor="leave-start" label="Từ ngày" required>
+                    <Input
+                      id="leave-start"
                       type="date"
+                      touch
                       required
-                      min={startDate}
-                      value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
-                      className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-2.5 text-sm"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
                     />
-                  </div>
-                )}
-              </div>
+                  </FormField>
+                  {durationType === "full_day" && (
+                    <FormField htmlFor="leave-end" label="Đến ngày" required>
+                      <Input
+                        id="leave-end"
+                        type="date"
+                        touch
+                        required
+                        min={startDate}
+                        value={endDate}
+                        onChange={(e) => setEndDate(e.target.value)}
+                      />
+                    </FormField>
+                  )}
+                </div>
 
-              <div>
-                <label htmlFor="leave-reason" className="block text-xs font-semibold text-slate-700">
-                  Lý do nghỉ
-                </label>
-                <textarea
-                  id="leave-reason"
-                  required
-                  minLength={3}
-                  rows={2}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Nhập lý do xin nghỉ..."
-                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-base"
-                />
-              </div>
+                <FormField htmlFor="leave-reason" label="Lý do xin nghỉ" required>
+                  <Textarea
+                    id="leave-reason"
+                    required
+                    minLength={3}
+                    rows={2}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Nhập lý do xin nghỉ phép..."
+                  />
+                </FormField>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="min-h-11 w-full rounded-xl bg-[#E11D2E] px-4 text-sm font-bold text-white disabled:opacity-60"
-              >
-                {submitting
-                  ? "Đang lưu..."
-                  : editingLeaveId
-                    ? "Lưu cập nhật đơn nghỉ"
-                    : "Nộp đơn nghỉ phép"}
-              </button>
-            </form>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  loading={submitting}
+                  className="w-full"
+                >
+                  {editingLeaveId ? "Lưu cập nhật đơn nghỉ" : "Gửi đơn nghỉ phép"}
+                </Button>
+              </form>
+            </Surface>
 
             <section className="space-y-2.5">
               <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                Danh sách đơn của bạn
+                Đơn nghỉ phép đã gửi ({leaves.length})
               </h3>
               {loading || session.loading ? (
-                <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#E11D2E]" aria-hidden="true" />
+                <LoadingState label="Đang tải danh sách đơn..." />
               ) : leaves.length === 0 ? (
-                <p className="rounded-xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
-                  Chưa có đơn nghỉ phép nào.
-                </p>
+                <EmptyState
+                  title="Chưa có đơn nghỉ phép nào"
+                  description="Tạo đơn xin nghỉ ở biểu mẫu phía trên khi cần nghỉ phép."
+                />
               ) : (
                 leaves.map((l) => (
-                  <article
-                    key={l.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-3.5 text-xs shadow-xs"
-                  >
-                    <div className="flex items-center justify-between">
-                      <strong className="text-slate-900">
-                        {l.start_date} → {l.end_date} ({l.deducted_days} ngày)
-                      </strong>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold uppercase text-slate-700">
-                        {l.status}
-                      </span>
+                  <Surface key={l.id} padding="sm" className="space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-slate-900">
+                          {LEAVE_TYPE_LABELS[l.leave_type] ?? l.leave_type} ·{" "}
+                          <span className="tabular-nums">{l.deducted_days} ngày</span>
+                        </p>
+                        <p className="font-mono-tabular text-[11px] text-slate-500">
+                          {l.start_date} → {l.end_date}
+                        </p>
+                      </div>
+                      <RequestStatusBadge status={l.status} />
                     </div>
-                    <p className="mt-1 text-slate-600">{l.reason}</p>
+                    <p className="text-slate-600">{l.reason}</p>
                     {(l.status === "pending" || l.status === "approved") &&
                       !l.is_system_generated && (
-                        <div className="mt-2 flex items-center gap-4">
+                        <div className="flex items-center gap-4 border-t border-slate-100 pt-2">
                           {l.status === "pending" && (
                             <button
                               type="button"
@@ -467,296 +473,304 @@ export default function MobileLeavesPage() {
                                 setFeedback(null);
                               }}
                               disabled={submitting}
-                              className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"
+                              className="inline-flex min-h-9 items-center gap-1 font-semibold text-sky-700 hover:underline"
                             >
-                              <Pencil className="h-3 w-3" aria-hidden="true" />
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                               Sửa đơn
                             </button>
                           )}
                           <button
                             type="button"
-                            onClick={() => handleWithdrawLeave(l.id)}
+                            onClick={() => {
+                              setWithdrawTarget(l);
+                              withdrawConfirmRef.current?.showModal();
+                            }}
                             disabled={submitting}
-                            className="font-semibold text-[#E11D2E] hover:underline"
+                            className="inline-flex min-h-9 items-center gap-1 font-semibold text-[#dc2626] hover:underline"
                           >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             {l.status === "pending" ? "Rút đơn" : "Yêu cầu hủy đơn"}
                           </button>
                         </div>
                       )}
-                  </article>
+                  </Surface>
                 ))
               )}
             </section>
           </>
         ) : activeTab === "overtime" ? (
           <>
-            <form
-              onSubmit={handleSubmitOvertime}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-900">
-                  {editingOtId ? "Chỉnh sửa phiếu tăng ca (OT)" : "Đăng ký làm thêm giờ (OT)"}
-                </h2>
-                {editingOtId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingOtId(null);
-                      setOtReason("");
-                    }}
-                    className="text-xs font-semibold text-slate-600 hover:underline"
-                  >
-                    Hủy sửa
-                  </button>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-500">
-                Giờ tăng ca chỉ được tính vào bảng lương sau khi HR/Admin phê duyệt phiếu này.
-              </p>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label htmlFor="ot-date" className="block text-xs font-semibold text-slate-700">
-                    Ngày tăng ca
-                  </label>
-                  <input
-                    id="ot-date"
-                    type="date"
-                    required
-                    value={otDate}
-                    onChange={(e) => setOtDate(e.target.value)}
-                    className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-2.5 text-sm"
-                  />
+            <Surface padding="md">
+              <form onSubmit={handleSubmitOvertime} className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {editingOtId ? "Chỉnh sửa phiếu tăng ca" : "Đăng ký làm thêm giờ (OT)"}
+                  </h2>
+                  {editingOtId && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setEditingOtId(null);
+                        setOtReason("");
+                      }}
+                    >
+                      Hủy sửa
+                    </Button>
+                  )}
                 </div>
-                <div>
-                  <label htmlFor="ot-hours" className="block text-xs font-semibold text-slate-700">
-                    Tổng số giờ OT
-                  </label>
-                  <input
-                    id="ot-hours"
-                    type="number"
-                    step="0.25"
-                    min={0.25}
-                    max={24}
-                    required
-                    value={otHours}
-                    onChange={(e) => setOtHours(e.target.value)}
-                    className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-2.5 text-sm"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label htmlFor="ot-start" className="block text-xs font-semibold text-slate-700">
-                    Từ giờ
-                  </label>
-                  <input
-                    id="ot-start"
-                    type="time"
-                    required
-                    value={otStartTime}
-                    onChange={(e) => {
-                      setOtStartTime(e.target.value);
-                      setOtHours(calculateHoursDiff(e.target.value, otEndTime));
-                    }}
-                    className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-2.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="ot-end" className="block text-xs font-semibold text-slate-700">
-                    Đến giờ
-                  </label>
-                  <input
-                    id="ot-end"
-                    type="time"
-                    required
-                    value={otEndTime}
-                    onChange={(e) => {
-                      setOtEndTime(e.target.value);
-                      setOtHours(calculateHoursDiff(otStartTime, e.target.value));
-                    }}
-                    className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-2.5 text-sm"
-                  />
-                </div>
-              </div>
-              <div>
-                <label htmlFor="ot-reason" className="block text-xs font-semibold text-slate-700">
-                  Nội dung công việc tăng ca
-                </label>
-                <textarea
-                  id="ot-reason"
-                  required
-                  minLength={3}
-                  rows={2}
-                  value={otReason}
-                  onChange={(e) => setOtReason(e.target.value)}
-                  placeholder="Mô tả công việc cần làm thêm giờ..."
-                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-base"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="min-h-11 w-full rounded-xl bg-[#E11D2E] px-4 text-sm font-bold text-white disabled:opacity-60"
-              >
-                {submitting
-                  ? "Đang lưu..."
-                  : editingOtId
-                    ? "Lưu cập nhật phiếu OT"
-                    : "Gửi phiếu đăng ký OT"}
-              </button>
-            </form>
 
-            <section className="space-y-2">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <FormField htmlFor="ot-date" label="Ngày tăng ca" required>
+                    <Input
+                      id="ot-date"
+                      type="date"
+                      touch
+                      required
+                      value={otDate}
+                      onChange={(e) => setOtDate(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField htmlFor="ot-hours" label="Tổng số giờ OT" required>
+                    <Input
+                      id="ot-hours"
+                      type="number"
+                      step="0.25"
+                      min={0.25}
+                      max={24}
+                      touch
+                      required
+                      value={otHours}
+                      onChange={(e) => setOtHours(e.target.value)}
+                    />
+                  </FormField>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <FormField htmlFor="ot-start" label="Từ giờ" required>
+                    <Input
+                      id="ot-start"
+                      type="time"
+                      touch
+                      required
+                      value={otStartTime}
+                      onChange={(e) => {
+                        setOtStartTime(e.target.value);
+                        setOtHours(calculateHoursDiff(e.target.value, otEndTime));
+                      }}
+                    />
+                  </FormField>
+                  <FormField htmlFor="ot-end" label="Đến giờ" required>
+                    <Input
+                      id="ot-end"
+                      type="time"
+                      touch
+                      required
+                      value={otEndTime}
+                      onChange={(e) => {
+                        setOtEndTime(e.target.value);
+                        setOtHours(calculateHoursDiff(otStartTime, e.target.value));
+                      }}
+                    />
+                  </FormField>
+                </div>
+
+                <FormField htmlFor="ot-reason" label="Nội dung công việc OT" required>
+                  <Textarea
+                    id="ot-reason"
+                    required
+                    minLength={3}
+                    rows={2}
+                    value={otReason}
+                    onChange={(e) => setOtReason(e.target.value)}
+                    placeholder="Mô tả hạng mục công việc làm thêm giờ..."
+                  />
+                </FormField>
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  loading={submitting}
+                  className="w-full"
+                >
+                  {editingOtId ? "Lưu cập nhật phiếu OT" : "Gửi phiếu đăng ký OT"}
+                </Button>
+              </form>
+            </Surface>
+
+            <section className="space-y-2.5">
               <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                Phiếu tăng ca đã gửi
+                Phiếu tăng ca đã gửi ({overtimes.length})
               </h3>
               {overtimes.length === 0 ? (
-                <p className="rounded-xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
-                  Chưa có phiếu tăng ca nào.
-                </p>
+                <EmptyState
+                  title="Chưa có phiếu tăng ca (OT)"
+                  description="Giờ tăng ca chỉ được tính vào bảng lương sau khi HR phê duyệt."
+                />
               ) : (
                 overtimes.map((ot) => (
-                  <article
-                    key={ot.id}
-                    className="rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <strong>
-                        {ot.work_date} · {String(ot.start_time).slice(0, 5)}–
-                        {String(ot.end_time).slice(0, 5)} ({ot.requested_hours}h)
-                      </strong>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold uppercase text-slate-700">
-                        {ot.status}
-                      </span>
+                  <Surface key={ot.id} padding="sm" className="space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-mono-tabular font-bold text-slate-900">
+                          {ot.work_date} · {String(ot.start_time).slice(0, 5)}–
+                          {String(ot.end_time).slice(0, 5)}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Đề nghị: <strong className="tabular-nums">{ot.requested_hours}h</strong>
+                          {ot.status === "approved" && ot.approved_hours !== null && (
+                            <>
+                              {" "}
+                              · Đã duyệt:{" "}
+                              <strong className="tabular-nums text-emerald-700">
+                                {ot.approved_hours}h
+                              </strong>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                      <RequestStatusBadge status={ot.status} />
                     </div>
-                    <p className="mt-1 text-slate-600">{ot.reason}</p>
-                    {ot.status === "approved" && ot.approved_hours !== null && (
-                      <p className="mt-1 font-semibold text-emerald-700">
-                        HR đã duyệt: {ot.approved_hours} giờ
-                      </p>
-                    )}
+                    <p className="text-slate-600">{ot.reason}</p>
                     {ot.review_note && (
-                      <p className="mt-1 text-[11px] text-slate-500">Ghi chú HR: {ot.review_note}</p>
+                      <p className="text-[11px] text-slate-500">Phản hồi HR: {ot.review_note}</p>
                     )}
                     {ot.status === "pending" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingOtId(ot.id);
-                          setOtDate(ot.work_date);
-                          setOtStartTime(String(ot.start_time).slice(0, 5));
-                          setOtEndTime(String(ot.end_time).slice(0, 5));
-                          setOtHours(String(ot.requested_hours));
-                          setOtReason(ot.reason);
-                          setFeedback(null);
-                        }}
-                        className="mt-2 inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"
-                      >
-                        <Pencil className="h-3 w-3" aria-hidden="true" />
-                        Sửa phiếu
-                      </button>
+                      <div className="border-t border-slate-100 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingOtId(ot.id);
+                            setOtDate(ot.work_date);
+                            setOtStartTime(String(ot.start_time).slice(0, 5));
+                            setOtEndTime(String(ot.end_time).slice(0, 5));
+                            setOtHours(String(ot.requested_hours));
+                            setOtReason(ot.reason);
+                            setFeedback(null);
+                          }}
+                          className="inline-flex min-h-9 items-center gap-1 font-semibold text-sky-700 hover:underline"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          Sửa phiếu OT
+                        </button>
+                      </div>
                     )}
-                  </article>
+                  </Surface>
                 ))
               )}
             </section>
           </>
         ) : (
           <>
-            <form
-              onSubmit={handleSubmitWfh}
-              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-900">
-                  {editingWfhId ? "Chỉnh sửa đăng ký WFH" : "Đăng ký làm việc từ xa (WFH)"}
-                </h2>
-                {editingWfhId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingWfhId(null);
-                      setWfhReason("");
-                    }}
-                    className="text-xs font-semibold text-slate-600 hover:underline"
-                  >
-                    Hủy sửa
-                  </button>
-                )}
-              </div>
-              <div>
-                <label htmlFor="wfh-date" className="block text-xs font-semibold text-slate-700">
-                  Ngày làm việc từ xa
-                </label>
-                <input
-                  id="wfh-date"
-                  type="date"
-                  required
-                  value={wfhDate}
-                  onChange={(e) => setWfhDate(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-base"
-                />
-              </div>
-              <div>
-                <label htmlFor="wfh-reason" className="block text-xs font-semibold text-slate-700">
-                  Lý do / Kế hoạch công việc
-                </label>
-                <textarea
-                  id="wfh-reason"
-                  required
-                  minLength={3}
-                  rows={2}
-                  value={wfhReason}
-                  onChange={(e) => setWfhReason(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 text-base"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="min-h-11 w-full rounded-xl bg-slate-900 px-4 text-sm font-bold text-white"
-              >
-                {submitting
-                  ? "Đang lưu..."
-                  : editingWfhId
-                    ? "Lưu cập nhật WFH"
-                    : "Gửi đăng ký WFH"}
-              </button>
-            </form>
-
-            <section className="space-y-2">
-              {wfhList.map((w) => (
-                <div
-                  key={w.id}
-                  className="rounded-xl border border-slate-200 bg-white p-3 text-xs"
-                >
-                  <div className="flex justify-between">
-                    <strong>{w.work_date}</strong>
-                    <span className="font-semibold uppercase text-sky-800">{w.status}</span>
-                  </div>
-                  <p className="mt-1 text-slate-600">{w.reason}</p>
-                  {w.status === "pending" && (
-                    <button
-                      type="button"
+            <Surface padding="md">
+              <form onSubmit={handleSubmitWfh} className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {editingWfhId ? "Chỉnh sửa đăng ký WFH" : "Đăng ký làm việc từ xa (WFH)"}
+                  </h2>
+                  {editingWfhId && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
                       onClick={() => {
-                        setEditingWfhId(w.id);
-                        setWfhDate(w.work_date);
-                        setWfhReason(w.reason);
-                        setFeedback(null);
+                        setEditingWfhId(null);
+                        setWfhReason("");
                       }}
-                      className="mt-2 inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"
                     >
-                      <Pencil className="h-3 w-3" aria-hidden="true" />
-                      Sửa đơn
-                    </button>
+                      Hủy sửa
+                    </Button>
                   )}
                 </div>
-              ))}
+
+                <FormField htmlFor="wfh-date" label="Ngày làm việc từ xa" required>
+                  <Input
+                    id="wfh-date"
+                    type="date"
+                    touch
+                    required
+                    value={wfhDate}
+                    onChange={(e) => setWfhDate(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField htmlFor="wfh-reason" label="Lý do / Kế hoạch công việc" required>
+                  <Textarea
+                    id="wfh-reason"
+                    required
+                    minLength={3}
+                    rows={2}
+                    value={wfhReason}
+                    onChange={(e) => setWfhReason(e.target.value)}
+                    placeholder="Nhập đầu việc sẽ thực hiện từ xa..."
+                  />
+                </FormField>
+
+                <Button
+                  type="submit"
+                  variant="dark"
+                  size="lg"
+                  loading={submitting}
+                  className="w-full"
+                >
+                  {editingWfhId ? "Lưu cập nhật WFH" : "Gửi đăng ký WFH"}
+                </Button>
+              </form>
+            </Surface>
+
+            <section className="space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                Đơn WFH đã gửi ({wfhList.length})
+              </h3>
+              {wfhList.length === 0 ? (
+                <EmptyState title="Chưa có đăng ký WFH nào" />
+              ) : (
+                wfhList.map((w) => (
+                  <Surface key={w.id} padding="sm" className="space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="font-mono-tabular text-slate-900">{w.work_date}</strong>
+                      <RequestStatusBadge status={w.status} />
+                    </div>
+                    <p className="text-slate-600">{w.reason}</p>
+                    {w.status === "pending" && (
+                      <div className="border-t border-slate-100 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingWfhId(w.id);
+                            setWfhDate(w.work_date);
+                            setWfhReason(w.reason);
+                            setFeedback(null);
+                          }}
+                          className="inline-flex min-h-9 items-center gap-1 font-semibold text-sky-700 hover:underline"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          Sửa đơn
+                        </button>
+                      </div>
+                    )}
+                  </Surface>
+                ))
+              )}
             </section>
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        dialogRef={withdrawConfirmRef}
+        titleId="withdraw-confirm-title"
+        title={withdrawTarget?.status === "pending" ? "Xác nhận rút đơn" : "Yêu cầu hủy đơn đã duyệt"}
+        description={
+          withdrawTarget?.status === "pending"
+            ? "Đơn nghỉ phép này sẽ bị thu hồi và hoàn trả ngày phép tạm giữ."
+            : "Đơn đã duyệt sẽ gửi yêu cầu hủy tới HR/Quản lý để rà soát và hoàn lại số dư phép."
+        }
+        confirmLabel={withdrawTarget?.status === "pending" ? "Rút đơn" : "Gửi yêu cầu hủy"}
+        danger
+        loading={submitting}
+        onConfirm={handleConfirmWithdrawLeave}
+      />
     </MobileShell>
   );
 }

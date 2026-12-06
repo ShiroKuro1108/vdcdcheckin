@@ -1,146 +1,124 @@
 import Link from "next/link";
-import { Building2, Crown, ShieldCheck, Smartphone } from "lucide-react";
+import { ArrowRight, Building2, Crown, ShieldCheck, Smartphone } from "lucide-react";
 import { getServerEnv } from "@/lib/env";
 
 export default function HomePage() {
   const env = getServerEnv();
 
-  return (
-    <main className="vdcd-tech-surface relative flex min-h-dvh flex-col justify-center overflow-hidden px-6 py-12">
-      {/* Sóng công nghệ xanh băng nhẹ phía dưới theo theme VDCD */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 1440 220"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-44 w-full opacity-70"
-        preserveAspectRatio="none"
-      >
-        <path
-          d="M0,160 C320,60 560,210 920,120 C1180,55 1320,110 1440,80 L1440,220 L0,220 Z"
-          fill="#e0f2fe"
-        />
-        <path
-          d="M0,185 C360,110 680,220 1040,145 C1240,105 1360,140 1440,120 L1440,220 L0,220 Z"
-          fill="#bae6fd"
-          opacity="0.45"
-        />
-      </svg>
+  const portals = [
+    {
+      href: "/m",
+      title: "Cổng Nhân viên (Mobile Web)",
+      path: "/m",
+      description:
+        "Chấm công GPS & camera trực tiếp, xem thống kê tháng, gửi đơn OT/nghỉ phép và tải phiếu lương.",
+      icon: Smartphone,
+      iconBg: "bg-[#dc2626] text-white",
+    },
+    {
+      href: "/admin",
+      title: "Cổng Quản trị Chi nhánh",
+      path: "/admin",
+      description:
+        "Theo dõi chấm công, duyệt yêu cầu, quản lý nhân sự, ca làm việc và vận hành bảng lương chi nhánh.",
+      icon: Building2,
+      iconBg: "bg-slate-900 text-white",
+    },
+    {
+      href: "/superadmin",
+      title: "Cổng Superadmin Hệ thống",
+      path: "/superadmin",
+      description:
+        "Khởi tạo chi nhánh, cấp phát tài khoản Admin và giám sát nhật ký bảo trì toàn hệ thống.",
+      icon: Crown,
+      iconBg: "bg-slate-800 text-white",
+    },
+  ];
 
-      <div className="relative mx-auto w-full max-w-5xl rounded-2xl border border-slate-200/80 bg-white/95 p-8 shadow-sm backdrop-blur-xs">
-        <div className="flex flex-col gap-4 border-b border-slate-100 pb-6 sm:flex-row sm:items-center sm:justify-between">
+  return (
+    <main className="flex min-h-dvh flex-col justify-center bg-[#f8fafc] px-4 py-10 sm:px-6">
+      <div className="mx-auto w-full max-w-5xl rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+        <div className="flex flex-col gap-3 border-b border-slate-200 pb-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-lg font-extrabold tracking-tight text-slate-900">
-              Hệ thống Chấm công Đa Chi nhánh
-            </p>
-            <p className="text-xs font-medium text-slate-500">
-              Quản trị tập trung · Check-in GPS · Tính công &amp; Bảng lương
-            </p>
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#dc2626]" aria-hidden="true" />
+              <span className="text-xs font-semibold text-slate-500">
+                Nền tảng Vận hành Nhân sự &amp; Chấm công
+              </span>
+            </div>
+            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              Hệ thống Chấm công Doanh nghiệp
+            </h1>
           </div>
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#E11D2E]" aria-hidden="true" />
-            Hệ thống Chấm công &amp; Lương Nội bộ
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700">
+            <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            Xác thực đa chi nhánh
           </span>
         </div>
 
-        <h1 className="mt-6 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-          Cổng Vận hành Chấm công Đa kênh
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-          Ghi nhận thời gian làm việc tại chi nhánh, hiện trường và WFH với ảnh đóng dấu
-          tọa độ GPS – thời gian thực, quản lý nghỉ phép và xuất bảng lương cá nhân trên
-          Mobile Web PWA &amp; Web Quản trị.
+        <p className="mt-5 max-w-2xl text-sm leading-6 text-slate-600">
+          Chọn đúng cổng làm việc tương ứng với vai trò của bạn để thực hiện chấm công, phê
+          duyệt yêu cầu hoặc quản trị bảng lương.
         </p>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          <Link
-            href="/m"
-            className="group rounded-xl border border-slate-200 bg-slate-50/70 p-5 transition hover:border-[#E11D2E] hover:bg-red-50/30"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E11D2E] text-white shadow-xs">
-                <Smartphone className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Mobile Web / PWA Nhân viên
-                </h2>
-                <p className="text-xs font-medium text-slate-500">Đường dẫn /m</p>
-              </div>
-            </div>
-            <p className="mt-3 text-sm text-slate-600">
-              Check-in camera trực tiếp + watermark địa điểm GPS, gửi giải trình, đơn
-              nghỉ phép và tải phiếu lương PDF/XLSX/CSV.
-            </p>
-          </Link>
-
-          <Link
-            href="/admin"
-            className="group rounded-xl border border-slate-200 bg-slate-50/70 p-5 transition hover:border-slate-900 hover:bg-sky-50/40"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
-                <Building2 className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Cổng Quản trị Chi nhánh (Admin)
-                </h2>
-                <p className="text-xs font-medium text-slate-500">Đường dẫn /admin</p>
-              </div>
-            </div>
-            <p className="mt-3 text-sm text-slate-600">
-              Giám sát nhân sự, đi muộn, đối soát ảnh GPS, duyệt phép và chốt lương độc lập
-              trong phạm vi chi nhánh được phân công.
-            </p>
-          </Link>
-
-          <Link
-            href="/superadmin"
-            className="group rounded-xl border border-slate-200 bg-slate-50/70 p-5 transition hover:border-[#E11D2E] hover:bg-slate-100/70"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-950 text-white shadow-xs">
-                <Crown className="h-5 w-5 text-[#E11D2E]" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Cổng Superadmin Hệ thống
-                </h2>
-                <p className="text-xs font-medium text-slate-500">Đường dẫn /superadmin</p>
-              </div>
-            </div>
-            <p className="mt-3 text-sm text-slate-600">
-              Tạo &amp; cấp tài khoản Admin cho từng chi nhánh/doanh nghiệp, quản lý danh mục
-              chung và xem nhật ký bảo trì hệ thống.
-            </p>
-          </Link>
+        <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          {portals.map((portal) => {
+            const Icon = portal.icon;
+            return (
+              <Link
+                key={portal.href}
+                href={portal.href}
+                className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-slate-400 hover:bg-slate-50"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={`flex h-10 w-10 items-center justify-center rounded-lg ${portal.iconBg}`}
+                    >
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <span className="font-mono-tabular text-xs font-medium text-slate-400">
+                      {portal.path}
+                    </span>
+                  </div>
+                  <h2 className="mt-4 text-base font-bold text-slate-900">
+                    {portal.title}
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-5 text-slate-600">
+                    {portal.description}
+                  </p>
+                </div>
+                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#dc2626] group-hover:underline">
+                  Truy cập ngay
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+            );
+          })}
         </div>
 
         <section
-          aria-label="Trạng thái hạ tầng"
-          className="mt-8 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+          aria-label="Trạng thái hệ thống"
+          className="mt-8 grid gap-3 border-t border-slate-200 pt-6 text-xs sm:grid-cols-3"
         >
-          <dl className="grid gap-3 text-xs sm:grid-cols-3">
-            <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200">
-              <dt className="text-slate-500">Cơ sở dữ liệu Supabase</dt>
-              <dd className="mt-1 font-semibold text-slate-900">
-                {env.supabaseConfigured ? "Đã kết nối" : "Chưa gắn khóa (.env.local)"}
-              </dd>
-            </div>
-            <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200">
-              <dt className="text-slate-500">Định vị &amp; Địa chỉ GPS</dt>
-              <dd className="mt-1 font-semibold text-slate-900">
-                OSM Nominatim (Mặc định) · {env.timezone}
-              </dd>
-            </div>
-            <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200">
-              <dt className="text-slate-500">Web Push (VAPID)</dt>
-              <dd className="mt-1 font-semibold text-slate-900">
-                {env.webPushServerConfigured
-                  ? "Đã kích hoạt khóa VAPID"
-                  : "Service Worker sẵn sàng"}
-              </dd>
-            </div>
-          </dl>
+          <div>
+            <p className="text-slate-500">Cơ sở dữ liệu</p>
+            <p className="mt-1 font-semibold text-slate-900">
+              {env.supabaseConfigured ? "Đã kết nối Supabase" : "Chưa cấu hình (.env.local)"}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500">Định vị &amp; Múi giờ</p>
+            <p className="mt-1 font-semibold text-slate-900">
+              OSM Nominatim · {env.timezone}
+            </p>
+          </div>
+          <div>
+            <p className="text-slate-500">Thông báo đẩy</p>
+            <p className="mt-1 font-semibold text-slate-900">
+              {env.webPushServerConfigured ? "Đã bật Web Push VAPID" : "Service Worker sẵn sàng"}
+            </p>
+          </div>
         </section>
       </div>
     </main>

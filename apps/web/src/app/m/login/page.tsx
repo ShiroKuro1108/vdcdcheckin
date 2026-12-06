@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, KeyRound, Lock, Mail } from "lucide-react";
+import { AlertBanner, Button, FormField, Input, Modal } from "@/components/ui";
 
 export default function MobileLoginPage() {
   const router = useRouter();
@@ -36,7 +37,7 @@ export default function MobileLoginPage() {
       };
 
       if (!response.ok || !data.ok) {
-        setErrorMsg(data.error || "Đăng nhập không thành công.");
+        setErrorMsg(data.error || "Email hoặc mật khẩu chưa chính xác.");
         return;
       }
 
@@ -51,7 +52,7 @@ export default function MobileLoginPage() {
       }
       router.refresh();
     } catch {
-      setErrorMsg("Không thể kết nối máy chủ. Vui lòng kiểm tra mạng.");
+      setErrorMsg("Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối mạng.");
     } finally {
       setSubmitting(false);
     }
@@ -72,7 +73,7 @@ export default function MobileLoginPage() {
       setForgotMessage(
         data.message ||
           data.error ||
-          "Yêu cầu đặt lại mật khẩu đã được tiếp nhận.",
+          "Yêu cầu đặt lại mật khẩu đã được chuyển tới quản trị viên.",
       );
     } catch {
       setForgotMessage("Lỗi kết nối khi gửi yêu cầu.");
@@ -82,37 +83,38 @@ export default function MobileLoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col justify-between px-5 py-8">
-      <div>
-        <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-6 shadow-xs">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#E11D2E]">
-            Cổng Chấm công Nội bộ · Mobile Web PWA
-          </p>
-          <h1 className="mt-1 text-xl font-bold text-slate-900">
+    <main className="flex min-h-dvh flex-col justify-between bg-[#f8fafc] px-4 py-8 sm:px-6">
+      <div className="my-auto">
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+          <div className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#dc2626]" aria-hidden="true" />
+            <span className="text-xs font-semibold text-slate-500">
+              Hệ thống Chấm công Nội bộ
+            </span>
+          </div>
+          <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900">
             Đăng nhập tài khoản
           </h1>
+          <p className="mt-1 text-xs leading-5 text-slate-500">
+            Sử dụng tài khoản công việc được cấp để chấm công và theo dõi bảng lương.
+          </p>
 
           <form
             onSubmit={handleLoginSubmit}
             className="mt-6 space-y-4"
             aria-label="Đăng nhập"
           >
-            <div>
-              <label
-                htmlFor="login-email"
-                className="block text-sm font-medium text-slate-800"
-              >
-                Email công việc <span aria-hidden="true" className="text-[#E11D2E]">*</span>
-              </label>
-              <div className="relative mt-1.5">
+            <FormField htmlFor="login-email" label="Email công việc" required>
+              <div className="relative">
                 <Mail
                   className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
                   aria-hidden="true"
                 />
-                <input
+                <Input
                   id="login-email"
                   name="email"
                   type="email"
+                  touch
                   required
                   autoComplete="username"
                   autoCapitalize="none"
@@ -124,28 +126,23 @@ export default function MobileLoginPage() {
                     setEmail(e.target.value);
                     if (errorMsg) setErrorMsg(null);
                   }}
-                  placeholder="ten.nhanvien@vdcd.vn"
-                  className="min-h-12 w-full rounded-xl border border-slate-300 bg-white py-3 pr-3.5 pl-10 text-base text-slate-900 outline-none focus:border-[#E11D2E] focus:ring-2 focus:ring-red-200"
+                  placeholder="nhanvien@congty.vn"
+                  className="pl-10"
                 />
               </div>
-            </div>
+            </FormField>
 
-            <div>
-              <label
-                htmlFor="login-password"
-                className="block text-sm font-medium text-slate-800"
-              >
-                Mật khẩu <span aria-hidden="true" className="text-[#E11D2E]">*</span>
-              </label>
-              <div className="relative mt-1.5">
+            <FormField htmlFor="login-password" label="Mật khẩu" required>
+              <div className="relative">
                 <Lock
                   className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
                   aria-hidden="true"
                 />
-                <input
+                <Input
                   id="login-password"
                   name="password"
                   type={showPassword ? "text" : "password"}
+                  touch
                   required
                   autoComplete="current-password"
                   enterKeyHint="done"
@@ -155,14 +152,14 @@ export default function MobileLoginPage() {
                     if (errorMsg) setErrorMsg(null);
                   }}
                   placeholder="Nhập mật khẩu"
-                  className="min-h-12 w-full rounded-xl border border-slate-300 bg-white py-3 pr-12 pl-10 text-base text-slate-900 outline-none focus:border-[#E11D2E] focus:ring-2 focus:ring-red-200"
+                  className="pr-12 pl-10"
                 />
                 <button
                   type="button"
                   aria-pressed={showPassword}
                   aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+                  className="absolute top-1/2 right-1.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -171,111 +168,80 @@ export default function MobileLoginPage() {
                   )}
                 </button>
               </div>
-            </div>
+            </FormField>
 
-            {errorMsg && (
-              <div
-                role="alert"
-                aria-live="polite"
-                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-800"
-              >
-                {errorMsg}
-              </div>
-            )}
+            {errorMsg && <AlertBanner tone="error" message={errorMsg} />}
 
-            <button
+            <Button
               type="submit"
-              disabled={submitting}
-              className="min-h-12 w-full rounded-xl bg-[#E11D2E] px-4 py-3 text-base font-semibold text-white shadow-xs transition hover:bg-[#be123c] disabled:opacity-60"
+              variant="primary"
+              size="touch"
+              loading={submitting}
+              className="w-full"
             >
               {submitting ? "Đang xác thực..." : "Đăng nhập"}
-            </button>
+            </Button>
           </form>
 
-          <div className="mt-4 flex items-center justify-between text-xs">
+          <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs">
             <button
               type="button"
               onClick={() => {
                 setForgotMessage(null);
                 forgotDialogRef.current?.showModal();
               }}
-              className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline"
+              className="inline-flex min-h-9 items-center gap-1.5 font-semibold text-slate-700 hover:text-[#dc2626] hover:underline"
             >
               <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
               Quên mật khẩu?
             </button>
-            <span className="text-slate-400">Tài khoản cấp nội bộ</span>
+            <span className="text-slate-400">Hỗ trợ PWA</span>
           </div>
         </div>
       </div>
 
       <p className="mt-6 text-center text-xs text-slate-500">
-        Mẹo: Thêm trang này vào Màn hình chính (Add to Home Screen) để dùng như App
-        và nhận thông báo đẩy.
+        Có thể thêm trang vào Màn hình chính điện thoại để mở nhanh như ứng dụng.
       </p>
 
-      <dialog
-        ref={forgotDialogRef}
-        aria-labelledby="forgot-dialog-title"
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
+      <Modal
+        dialogRef={forgotDialogRef}
+        titleId="forgot-dialog-title"
+        title="Yêu cầu cấp lại mật khẩu"
+        subtitle="Yêu cầu sẽ được gửi tới quản trị viên chi nhánh để cấp mật khẩu tạm."
+        maxWidth="max-w-sm"
       >
-        <h2 id="forgot-dialog-title" className="text-base font-bold text-slate-900">
-          Yêu cầu cấp lại mật khẩu
-        </h2>
-        <p className="mt-1 text-xs leading-5 text-slate-600">
-          Nhập email công việc hoặc mã nhân viên. Yêu cầu sẽ được chuyển tới Quản trị
-          viên chi nhánh để xác minh và cấp mật khẩu tạm.
-        </p>
-
-        <form onSubmit={handleForgotSubmit} className="mt-4 space-y-3">
-          <div>
-            <label
-              htmlFor="forgot-identifier"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              Email hoặc Mã nhân viên
-            </label>
-            <input
+        <form onSubmit={handleForgotSubmit} className="space-y-4">
+          <FormField htmlFor="forgot-identifier" label="Email hoặc Mã nhân viên" required>
+            <Input
               id="forgot-identifier"
               name="identifier"
               type="text"
+              touch
               required
               autoCapitalize="none"
               spellCheck={false}
               value={forgotIdentifier}
               onChange={(e) => setForgotIdentifier(e.target.value)}
-              placeholder="VD: NV001 hoặc ten@vdcd.vn"
-              className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2 text-base text-slate-900 outline-none focus:border-[#E11D2E]"
+              placeholder="VD: NV001 hoặc ten@congty.vn"
             />
-          </div>
+          </FormField>
 
-          {forgotMessage && (
-            <p
-              role="status"
-              className="rounded-lg bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900"
-            >
-              {forgotMessage}
-            </p>
-          )}
+          {forgotMessage && <AlertBanner tone="info" message={forgotMessage} />}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              variant="secondary"
               onClick={() => forgotDialogRef.current?.close()}
-              className="min-h-10 rounded-xl border border-slate-300 px-4 text-sm font-medium text-slate-700"
             >
               Đóng
-            </button>
-            <button
-              type="submit"
-              disabled={forgotSending}
-              className="min-h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-60"
-            >
+            </Button>
+            <Button type="submit" variant="dark" loading={forgotSending}>
               {forgotSending ? "Đang gửi..." : "Gửi yêu cầu"}
-            </button>
+            </Button>
           </div>
         </form>
-      </dialog>
+      </Modal>
     </main>
   );
 }
