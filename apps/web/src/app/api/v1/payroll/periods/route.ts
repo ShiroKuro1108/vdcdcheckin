@@ -168,7 +168,7 @@ export async function POST(request: Request) {
         admin
           .from("branches")
           .select(
-            "id, default_overtime_hourly_rate, full_day_hours_threshold, payroll_calculation_mode, enable_daily_allowance, enable_hourly_allowance, default_hourly_rate, auto_full_day_on_working_day",
+            "id, default_field_allowance_per_day, default_overtime_hourly_rate, full_day_hours_threshold, payroll_calculation_mode, enable_daily_allowance, enable_hourly_allowance, default_hourly_rate, auto_full_day_on_working_day",
           ),
         admin
           .from("attendance_records")
@@ -213,7 +213,9 @@ export async function POST(request: Request) {
         (o) => o.employee_id === empId,
       );
 
+      const compFieldRate = Number(comp?.field_allowance_per_day ?? 0);
       const compOtRate = Number(comp?.overtime_hourly_rate ?? 0);
+      const branchFieldRate = Number(empBranch?.default_field_allowance_per_day ?? 0);
       const branchOtRate = Number(empBranch?.default_overtime_hourly_rate ?? 0);
       const calcMode =
         (empBranch?.payroll_calculation_mode as "daily" | "hourly" | undefined) ??
@@ -231,7 +233,7 @@ export async function POST(request: Request) {
         compensation: {
           baseSalary: Number(comp?.base_salary ?? 0),
           fixedAllowance: Number(comp?.fixed_allowance ?? 0),
-          fieldAllowancePerDay: 0,
+          fieldAllowancePerDay: compFieldRate > 0 ? compFieldRate : branchFieldRate,
           overtimeHourlyRate: compOtRate > 0 ? compOtRate : branchOtRate,
         },
         payrollCalculationMode: calcMode,

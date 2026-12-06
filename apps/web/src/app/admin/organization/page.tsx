@@ -183,7 +183,7 @@ export default function AdminOrganizationPage() {
         longitude: Number(editingBranch.longitude),
         geofenceRadiusMeters: Number(editingBranch.geofence_radius_meters),
         defaultOvertimeHourlyRate: Number(editingBranch.default_overtime_hourly_rate ?? 0),
-        defaultFieldAllowancePerDay: 0,
+        defaultFieldAllowancePerDay: Number(editingBranch.default_field_allowance_per_day ?? 0),
         payrollCalculationMode: editingBranch.payroll_calculation_mode ?? "daily",
         enableDailyAllowance: editingBranch.enable_daily_allowance ?? false,
         enableHourlyAllowance: editingBranch.enable_hourly_allowance ?? true,
@@ -645,6 +645,17 @@ export default function AdminOrganizationPage() {
                         ? `Quy đổi ngày công (${b.full_day_hours_threshold ?? 8}h OT = +1 ngày)`
                         : "Đã tắt"}
                   </strong>
+                  {Number(b.default_field_allowance_per_day ?? 0) > 0 && (
+                    <>
+                      {" · "}Phụ cấp hiện trường:{" "}
+                      <strong className="text-slate-900">
+                        {new Intl.NumberFormat("vi-VN").format(
+                          Number(b.default_field_allowance_per_day ?? 0),
+                        )}{" "}
+                        đ/ngày
+                      </strong>
+                    </>
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
@@ -1000,7 +1011,7 @@ export default function AdminOrganizationPage() {
               {/* Khối 1: Lương chính & Ngày công */}
               <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
-                  Khối 1 · Cách tính Lương chính &amp; Ngày công
+                  Lương chính &amp; Ngày công
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div>
@@ -1134,7 +1145,7 @@ export default function AdminOrganizationPage() {
               {/* Khối 2: Phụ cấp Tăng ca (OT) */}
               <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
-                  Khối 2 · Phụ cấp Tăng ca (OT) — Chỉ tính khi duyệt phiếu OT
+                  Phụ cấp Tăng ca (OT)
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div>
@@ -1198,6 +1209,31 @@ export default function AdminOrganizationPage() {
                     Đồng bộ đơn giá OT/giờ mới cho toàn bộ nhân sự hiện có của chi nhánh
                   </label>
                 )}
+              </div>
+
+              {/* Khối 3: Phụ cấp hiện trường */}
+              <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                  Phụ cấp hiện trường
+                </p>
+                <div>
+                  <label htmlFor="eb-fa" className="block text-[11px] font-semibold text-slate-600">
+                    Số tiền phụ cấp (đ/ngày)
+                  </label>
+                  <input
+                    id="eb-fa"
+                    type="number"
+                    min={0}
+                    value={editingBranch.default_field_allowance_per_day ?? 0}
+                    onChange={(e) =>
+                      setEditingBranch({
+                        ...editingBranch,
+                        default_field_allowance_per_day: Number(e.target.value),
+                      })
+                    }
+                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                  />
+                </div>
               </div>
             </div>
 

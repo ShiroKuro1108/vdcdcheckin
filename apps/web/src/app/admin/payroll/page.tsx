@@ -56,6 +56,7 @@ export default function AdminPayrollPage() {
 
   // Branch rate rules quick-edit
   const [ruleOtRate, setRuleOtRate] = useState("0");
+  const [ruleFieldRate, setRuleFieldRate] = useState("0");
   const [ruleFullHours, setRuleFullHours] = useState("");
   const [ruleHalfHours, setRuleHalfHours] = useState("");
   const [ruleCalcMode, setRuleCalcMode] = useState<"daily" | "hourly">("daily");
@@ -116,6 +117,7 @@ export default function AdminPayrollPage() {
         if (first) {
           setBranchId(first.id);
           setRuleOtRate(String(first.default_overtime_hourly_rate ?? 0));
+          setRuleFieldRate(String(first.default_field_allowance_per_day ?? 0));
           setRuleFullHours(
             first.full_day_hours_threshold !== null &&
               first.full_day_hours_threshold !== undefined
@@ -301,7 +303,7 @@ export default function AdminPayrollPage() {
         body: JSON.stringify({
           id: targetBranch.id,
           defaultOvertimeHourlyRate: Number(ruleOtRate) || 0,
-          defaultFieldAllowancePerDay: 0,
+          defaultFieldAllowancePerDay: Number(ruleFieldRate) || 0,
           payrollCalculationMode: ruleCalcMode,
           enableHourlyAllowance: ruleOtMode === "hourly",
           enableDailyAllowance: ruleOtMode === "daily",
@@ -365,9 +367,6 @@ export default function AdminPayrollPage() {
               <h3 className="text-xs font-bold uppercase tracking-wide text-slate-900">
                 Cấu hình Cách tính Lương &amp; Phụ cấp Tăng ca (OT) theo Chi nhánh
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Tách riêng 2 khối: Lương chính (theo ngày công hoặc theo giờ) và Phụ cấp Tăng ca OT (theo giờ hoặc quy đổi ngày công).
-              </p>
             </div>
             <button
               type="submit"
@@ -378,12 +377,12 @@ export default function AdminPayrollPage() {
             </button>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            {/* Khối 1: Lương chính & Quy chuẩn ngày công */}
+          <div className="grid gap-4 lg:grid-cols-3">
+            {/* Khối 1: Lương chính & Ngày công */}
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-900">
-                  Khối 1 · Cách tính Lương chính &amp; Ngày công
+                  Lương chính &amp; Ngày công
                 </span>
                 <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
                   {ruleCalcMode === "hourly" ? "Tính theo giờ" : "Tính theo ngày"}
@@ -489,7 +488,7 @@ export default function AdminPayrollPage() {
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-900">
-                  Khối 2 · Phụ cấp Tăng ca (OT)
+                  Phụ cấp Tăng ca (OT)
                 </span>
                 <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-[#E11D2E]">
                   Chỉ tính khi HR duyệt phiếu OT
@@ -559,6 +558,35 @@ export default function AdminPayrollPage() {
                     : "Chi nhánh đang tắt phụ cấp OT — mọi phiếu tăng ca được duyệt vẫn lưu lịch sử nhưng cộng 0 đ vào bảng lương."}
               </p>
             </div>
+
+            {/* Khối 3: Phụ cấp hiện trường */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-900">
+                  Phụ cấp hiện trường
+                </span>
+              </div>
+              <div>
+                <label htmlFor="br-fa-rate" className="block text-[11px] font-semibold text-slate-600">
+                  Số tiền phụ cấp (đ / ngày hiện trường)
+                </label>
+                <input
+                  id="br-fa-rate"
+                  type="number"
+                  min={0}
+                  value={ruleFieldRate}
+                  onChange={(e) => setRuleFieldRate(e.target.value)}
+                  placeholder="VD: 100000 (nhập 0 nếu không áp dụng)"
+                  className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                />
+              </div>
+              <p className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-600">
+                <strong>Công thức:</strong>{" "}
+                {Number(ruleFieldRate) > 0
+                  ? `Số ngày check-in Hiện trường × ${formatVnd(Number(ruleFieldRate))}/ngày.`
+                  : "Nhập 0 nếu chi nhánh không tính phụ cấp hiện trường."}
+              </p>
+            </div>
           </div>
         </form>
       )}
@@ -577,6 +605,7 @@ export default function AdminPayrollPage() {
             const selected = branches.find((b) => b.id === nextId);
             if (selected) {
               setRuleOtRate(String(selected.default_overtime_hourly_rate ?? 0));
+              setRuleFieldRate(String(selected.default_field_allowance_per_day ?? 0));
               setRuleFullHours(
                 selected.full_day_hours_threshold !== null &&
                   selected.full_day_hours_threshold !== undefined

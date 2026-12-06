@@ -172,9 +172,9 @@ describe("Attendance, Leave & Payroll Engines", () => {
     expect(payroll.holidayDays).toBe(1);
     expect(payroll.paidLeaveDays).toBe(1);
     expect(payroll.overtimeMinutes).toBe(60);
-    expect(payroll.fieldAllowance).toBe(0);
-    // 4 paid credits / 4 standard = 12,000,000 + 1,000,000 + OT 150,000 + 200,000 - 50,000 = 13,300,000
-    expect(payroll.netPay).toBe(13_300_000);
+    expect(payroll.fieldAllowance).toBe(100_000);
+    // 4 paid credits / 4 standard = 12,000,000 + 1,000,000 + 100,000 + 150,000 + 200,000 - 50,000 = 13,400,000
+    expect(payroll.netPay).toBe(13_400_000);
   });
 
   it("never credits OT when forgetting check-out and grants 1 credit on working days", () => {
@@ -239,7 +239,7 @@ describe("Attendance, Leave & Payroll Engines", () => {
       compensation: {
         baseSalary: 0,
         fixedAllowance: 0,
-        fieldAllowancePerDay: 100_000,
+        fieldAllowancePerDay: 0,
         overtimeHourlyRate: 75_000,
       },
       standardWorkdaysMode: "calendar_weekdays",

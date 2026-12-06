@@ -217,9 +217,6 @@ export default function AdminApprovalsPage() {
           <h2 className="text-lg font-bold text-slate-900">
             Phê duyệt Nghỉ phép, Tăng ca (OT), Giải trình &amp; WFH
           </h2>
-          <p className="text-xs text-slate-500">
-            Tự động kiểm tra số dư phép, chỉ tính OT vào bảng lương khi đã duyệt phiếu tăng ca
-          </p>
         </div>
 
         <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-1">

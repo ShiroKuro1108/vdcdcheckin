@@ -345,8 +345,10 @@ export function computeEmployeePayroll(
         : 0;
   }
 
-  // Đã bỏ phụ cấp hiện trường theo yêu cầu vận hành
-  const fieldAllowance = 0;
+  // Khối 3: Phụ cấp hiện trường (tính theo số tiền/ngày khi được cấu hình > 0)
+  const fieldAllowance = Math.round(
+    fieldDays * Math.max(0, input.compensation.fieldAllowancePerDay),
+  );
   const hourlyAllowance = 0;
 
   // Khối 2: Phụ cấp Tăng ca (OT) - chỉ tính từ phiếu OT đã được HR/Admin duyệt

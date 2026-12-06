@@ -193,12 +193,8 @@ export default function AdminAttendancePage() {
     <div className="space-y-5">
       <div>
         <h2 className="text-lg font-bold text-slate-900">
-          Trung tâm Kiểm tra Chấm công &amp; Ảnh Đóng dấu GPS
+          Kiểm Tra chấm công
         </h2>
-        <p className="text-xs text-slate-500">
-          Tất cả Check-in hợp lệ được tự động duyệt (auto-approve); HR lọc danh sách{" "}
-          <strong className="text-[#E11D2E]">Đi muộn</strong> và đối chiếu ảnh GPS khi cần
-        </p>
       </div>
 
       {/* Bộ lọc server-side */}
