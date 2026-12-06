@@ -506,17 +506,6 @@ export default function AdminPayrollPage() {
                     )}
                   </div>
                 )}
-
-                <p className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-600">
-                  <strong>Công thức:</strong>{" "}
-                  {ruleCalcMode === "hourly"
-                    ? Number(ruleHourlyRate) > 0
-                      ? `Lương chính = [Giờ làm thực tế + (Phép + Lễ) × Giờ chuẩn] × ${formatVnd(Number(ruleHourlyRate))}/giờ.`
-                      : "Lương chính = [Giờ làm thực tế + (Phép + Lễ) × Giờ chuẩn] × [Lương CB / (Công chuẩn × Giờ chuẩn)]."
-                    : ruleAutoFullDay
-                      ? "Lương chính = Lương CB × (Số ngày đi làm + Phép + Lễ) / Công chuẩn. Quên checkout vẫn tính đủ 1 công, không sinh OT."
-                      : "Lương chính = Lương CB × (Đủ công + 0.5 × Nửa công + Phép + Lễ) / Công chuẩn dựa trên ngưỡng giờ làm."}
-                </p>
               </div>
 
               {/* Khối 2 */}
@@ -567,15 +556,6 @@ export default function AdminPayrollPage() {
                     </FormField>
                   ) : null}
                 </div>
-
-                <p className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-600">
-                  <strong>Công thức:</strong>{" "}
-                  {ruleOtMode === "hourly"
-                    ? `Tiền OT = Tổng giờ trên các phiếu OT ĐÃ DUYỆT × ${formatVnd(Number(ruleOtRate) || 0)}/giờ.`
-                    : ruleOtMode === "daily"
-                      ? `Tiền OT = (Tổng giờ trên các phiếu OT ĐÃ DUYỆT / ${ruleFullHours.trim() || "8"} giờ) × (Lương CB / Công chuẩn).`
-                      : "Chi nhánh đang tắt phụ cấp OT (cộng 0 đ vào bảng lương)."}
-                </p>
               </div>
 
               {/* Khối 3 */}
@@ -593,12 +573,6 @@ export default function AdminPayrollPage() {
                     placeholder="VD: 100000 (nhập 0 nếu không áp dụng)"
                   />
                 </FormField>
-                <p className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-600">
-                  <strong>Công thức:</strong>{" "}
-                  {Number(ruleFieldRate) > 0
-                    ? `Số ngày check-in Hiện trường × ${formatVnd(Number(ruleFieldRate))}/ngày.`
-                    : "Nhập 0 nếu chi nhánh không tính phụ cấp hiện trường."}
-                </p>
               </div>
             </div>
           </form>
