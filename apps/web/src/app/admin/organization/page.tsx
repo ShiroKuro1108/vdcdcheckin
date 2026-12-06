@@ -183,10 +183,10 @@ export default function AdminOrganizationPage() {
         longitude: Number(editingBranch.longitude),
         geofenceRadiusMeters: Number(editingBranch.geofence_radius_meters),
         defaultOvertimeHourlyRate: Number(editingBranch.default_overtime_hourly_rate ?? 0),
-        defaultFieldAllowancePerDay: Number(editingBranch.default_field_allowance_per_day ?? 0),
+        defaultFieldAllowancePerDay: 0,
         payrollCalculationMode: editingBranch.payroll_calculation_mode ?? "daily",
-        enableDailyAllowance: editingBranch.enable_daily_allowance ?? true,
-        enableHourlyAllowance: editingBranch.enable_hourly_allowance ?? false,
+        enableDailyAllowance: editingBranch.enable_daily_allowance ?? false,
+        enableHourlyAllowance: editingBranch.enable_hourly_allowance ?? true,
         defaultHourlyRate: Number(editingBranch.default_hourly_rate ?? 0),
         autoFullDayOnWorkingDay: editingBranch.auto_full_day_on_working_day ?? true,
         fullDayHoursThreshold:
@@ -631,37 +631,20 @@ export default function AdminOrganizationPage() {
                   {b.geofence_radius_meters}m
                 </p>
                 <p className="mt-0.5 text-[11px] font-medium text-slate-600">
-                  OT:{" "}
-                  <strong className="text-slate-900">
-                    {new Intl.NumberFormat("vi-VN").format(
-                      Number(b.default_overtime_hourly_rate ?? 0),
-                    )}{" "}
-                    đ/giờ
-                  </strong>{" "}
-                  · Phụ cấp hiện trường:{" "}
-                  <strong className="text-slate-900">
-                    {new Intl.NumberFormat("vi-VN").format(
-                      Number(b.default_field_allowance_per_day ?? 0),
-                    )}{" "}
-                    đ/ngày
-                  </strong>{" "}
-                  · Chuẩn 1 công:{" "}
-                  <strong className="text-slate-900">
-                    {b.full_day_hours_threshold ? `${b.full_day_hours_threshold}h` : "Theo ca"}
-                  </strong>
-                  {b.half_day_hours_threshold
-                    ? ` (0.5 công: ${b.half_day_hours_threshold}h)`
-                    : ""}
-                  {" · "}Chế độ:{" "}
+                  Lương chính:{" "}
                   <strong className="text-slate-900">
                     {(b.payroll_calculation_mode ?? "daily") === "hourly"
-                      ? "Tính theo giờ"
-                      : "Tính theo ngày"}
+                      ? `Theo giờ (${new Intl.NumberFormat("vi-VN").format(Number(b.default_hourly_rate ?? 0))}đ/h)`
+                      : `Theo ngày công (${b.full_day_hours_threshold ? `${b.full_day_hours_threshold}h` : "Theo ca"})`}
                   </strong>
-                  {(b.enable_hourly_allowance ?? false)
-                    ? ` · PC giờ (${new Intl.NumberFormat("vi-VN").format(Number(b.default_hourly_rate ?? 0))}đ/h)`
-                    : ""}
-                  {(b.enable_daily_allowance ?? true) ? " · Bật PC ngày" : " · Tắt PC ngày"}
+                  {" · "}Phụ cấp OT:{" "}
+                  <strong className="text-slate-900">
+                    {(b.enable_hourly_allowance ?? false)
+                      ? `Theo giờ (${new Intl.NumberFormat("vi-VN").format(Number(b.default_overtime_hourly_rate ?? 0))}đ/h)`
+                      : (b.enable_daily_allowance ?? false)
+                        ? `Quy đổi ngày công (${b.full_day_hours_threshold ?? 8}h OT = +1 ngày)`
+                        : "Đã tắt"}
+                  </strong>
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
@@ -1013,210 +996,208 @@ export default function AdminOrganizationPage() {
               />
             </div>
 
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <p className="font-bold text-slate-900">
-                Định mức Tăng ca, Hiện trường &amp; Quy tắc 1 công riêng của Chi nhánh
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label htmlFor="eb-ot" className="block text-[11px] font-semibold text-slate-600">
-                    Đơn giá tăng ca (đ/giờ)
-                  </label>
-                  <input
-                    id="eb-ot"
-                    type="number"
-                    min={0}
-                    value={editingBranch.default_overtime_hourly_rate ?? 0}
-                    onChange={(e) =>
-                      setEditingBranch({
-                        ...editingBranch,
-                        default_overtime_hourly_rate: Number(e.target.value),
-                      })
-                    }
-                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
-                  />
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              {/* Khối 1: Lương chính & Ngày công */}
+              <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                  Khối 1 · Cách tính Lương chính &amp; Ngày công
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="eb-calc-mode" className="block text-[11px] font-semibold text-slate-600">
+                      Chế độ tính lương chính
+                    </label>
+                    <select
+                      id="eb-calc-mode"
+                      value={editingBranch.payroll_calculation_mode ?? "daily"}
+                      onChange={(e) =>
+                        setEditingBranch({
+                          ...editingBranch,
+                          payroll_calculation_mode: e.target.value as "daily" | "hourly",
+                        })
+                      }
+                      className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
+                    >
+                      <option value="daily">Tính hoàn toàn theo ngày công</option>
+                      <option value="hourly">Tính hoàn toàn theo giờ làm</option>
+                    </select>
+                  </div>
+                  {(editingBranch.payroll_calculation_mode ?? "daily") === "hourly" ? (
+                    <div>
+                      <label htmlFor="eb-hourly-rate" className="block text-[11px] font-semibold text-slate-600">
+                        Đơn giá lương giờ (đ/h, 0 = quy đổi từ Lương CB)
+                      </label>
+                      <input
+                        id="eb-hourly-rate"
+                        type="number"
+                        min={0}
+                        value={editingBranch.default_hourly_rate ?? 0}
+                        onChange={(e) =>
+                          setEditingBranch({
+                            ...editingBranch,
+                            default_hourly_rate: Number(e.target.value),
+                          })
+                        }
+                        className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="eb-grace" className="block text-[11px] font-semibold text-slate-600">
+                        Ân hạn đi trễ (phút)
+                      </label>
+                      <input
+                        id="eb-grace"
+                        type="number"
+                        min={0}
+                        max={180}
+                        placeholder="Theo ca"
+                        value={editingBranch.late_grace_minutes ?? ""}
+                        onChange={(e) =>
+                          setEditingBranch({
+                            ...editingBranch,
+                            late_grace_minutes:
+                              e.target.value === "" ? null : Number(e.target.value),
+                          })
+                        }
+                        className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
+                      />
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label htmlFor="eb-fa" className="block text-[11px] font-semibold text-slate-600">
-                    Phụ cấp hiện trường (đ/ngày)
+
+                {(editingBranch.payroll_calculation_mode ?? "daily") === "daily" && (
+                  <label className="flex items-center gap-2 pt-1 text-[11px] font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={editingBranch.auto_full_day_on_working_day ?? true}
+                      onChange={(e) =>
+                        setEditingBranch({
+                          ...editingBranch,
+                          auto_full_day_on_working_day: e.target.checked,
+                        })
+                      }
+                      className="accent-[#E11D2E]"
+                    />
+                    Ngày thường (trừ CN/Lễ) chấm công hợp lệ = đủ 1 công (quên checkout không sinh OT)
                   </label>
-                  <input
-                    id="eb-fa"
-                    type="number"
-                    min={0}
-                    value={editingBranch.default_field_allowance_per_day ?? 0}
-                    onChange={(e) =>
-                      setEditingBranch({
-                        ...editingBranch,
-                        default_field_allowance_per_day: Number(e.target.value),
-                      })
-                    }
-                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
-                  />
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label htmlFor="eb-full" className="block text-[11px] font-semibold text-slate-600">
+                      Số giờ chuẩn = 1 công (VD: 8)
+                    </label>
+                    <input
+                      id="eb-full"
+                      type="number"
+                      step="0.5"
+                      min={0.5}
+                      max={24}
+                      placeholder="VD: 8"
+                      value={editingBranch.full_day_hours_threshold ?? ""}
+                      onChange={(e) =>
+                        setEditingBranch({
+                          ...editingBranch,
+                          full_day_hours_threshold:
+                            e.target.value === "" ? null : Number(e.target.value),
+                        })
+                      }
+                      className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="eb-half" className="block text-[11px] font-semibold text-slate-600">
+                      Giờ tối thiểu = 0.5 công (VD: 4)
+                    </label>
+                    <input
+                      id="eb-half"
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      max={24}
+                      placeholder="VD: 4"
+                      value={editingBranch.half_day_hours_threshold ?? ""}
+                      onChange={(e) =>
+                        setEditingBranch({
+                          ...editingBranch,
+                          half_day_hours_threshold:
+                            e.target.value === "" ? null : Number(e.target.value),
+                        })
+                      }
+                      className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label htmlFor="eb-full" className="block text-[11px] font-semibold text-slate-600">
-                    Giờ tính 1 công
-                  </label>
-                  <input
-                    id="eb-full"
-                    type="number"
-                    step="0.5"
-                    min={0.5}
-                    max={24}
-                    placeholder="VD: 8"
-                    value={editingBranch.full_day_hours_threshold ?? ""}
-                    onChange={(e) =>
-                      setEditingBranch({
-                        ...editingBranch,
-                        full_day_hours_threshold:
-                          e.target.value === "" ? null : Number(e.target.value),
-                      })
-                    }
-                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
-                  />
+              {/* Khối 2: Phụ cấp Tăng ca (OT) */}
+              <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                  Khối 2 · Phụ cấp Tăng ca (OT) — Chỉ tính khi duyệt phiếu OT
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="eb-ot-mode" className="block text-[11px] font-semibold text-slate-600">
+                      Hình thức trả phụ cấp OT
+                    </label>
+                    <select
+                      id="eb-ot-mode"
+                      value={
+                        (editingBranch.enable_hourly_allowance ?? false)
+                          ? "hourly"
+                          : (editingBranch.enable_daily_allowance ?? false)
+                            ? "daily"
+                            : "off"
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEditingBranch({
+                          ...editingBranch,
+                          enable_hourly_allowance: val === "hourly",
+                          enable_daily_allowance: val === "daily",
+                        });
+                      }}
+                      className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
+                    >
+                      <option value="hourly">Tính OT theo giờ (đ / giờ OT)</option>
+                      <option value="daily">Quy đổi OT theo ngày công (đủ X giờ = 1 ngày)</option>
+                      <option value="off">Tắt phụ cấp OT (0 đ)</option>
+                    </select>
+                  </div>
+                  {(editingBranch.enable_hourly_allowance ?? false) && (
+                    <div>
+                      <label htmlFor="eb-ot" className="block text-[11px] font-semibold text-slate-600">
+                        Đơn giá OT (đ/giờ)
+                      </label>
+                      <input
+                        id="eb-ot"
+                        type="number"
+                        min={0}
+                        value={editingBranch.default_overtime_hourly_rate ?? 0}
+                        onChange={(e) =>
+                          setEditingBranch({
+                            ...editingBranch,
+                            default_overtime_hourly_rate: Number(e.target.value),
+                          })
+                        }
+                        className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                      />
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label htmlFor="eb-half" className="block text-[11px] font-semibold text-slate-600">
-                    Giờ tính 0.5 công
-                  </label>
-                  <input
-                    id="eb-half"
-                    type="number"
-                    step="0.5"
-                    min={0}
-                    max={24}
-                    placeholder="VD: 4"
-                    value={editingBranch.half_day_hours_threshold ?? ""}
-                    onChange={(e) =>
-                      setEditingBranch({
-                        ...editingBranch,
-                        half_day_hours_threshold:
-                          e.target.value === "" ? null : Number(e.target.value),
-                      })
-                    }
-                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="eb-grace" className="block text-[11px] font-semibold text-slate-600">
-                    Ân hạn trễ (p)
-                  </label>
-                  <input
-                    id="eb-grace"
-                    type="number"
-                    min={0}
-                    max={180}
-                    placeholder="Theo ca"
-                    value={editingBranch.late_grace_minutes ?? ""}
-                    onChange={(e) =>
-                      setEditingBranch({
-                        ...editingBranch,
-                        late_grace_minutes:
-                          e.target.value === "" ? null : Number(e.target.value),
-                      })
-                    }
-                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
-                  />
-                </div>
-              </div>
 
-              <label className="flex items-center gap-2 pt-1 text-[11px] font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={syncRatesOnSave}
-                  onChange={(e) => setSyncRatesOnSave(e.target.checked)}
-                  className="accent-[#E11D2E]"
-                />
-                Đồng bộ đơn giá OT &amp; phụ cấp hiện trường cho toàn bộ nhân sự hiện có của chi nhánh
-              </label>
-
-              <div className="grid gap-2 border-t border-slate-200 pt-2 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="eb-calc-mode" className="block text-[11px] font-semibold text-slate-600">
-                    Hình thức tính công/lương
+                {(editingBranch.enable_hourly_allowance ?? false) && (
+                  <label className="flex items-center gap-2 pt-0.5 text-[11px] font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={syncRatesOnSave}
+                      onChange={(e) => setSyncRatesOnSave(e.target.checked)}
+                      className="accent-[#E11D2E]"
+                    />
+                    Đồng bộ đơn giá OT/giờ mới cho toàn bộ nhân sự hiện có của chi nhánh
                   </label>
-                  <select
-                    id="eb-calc-mode"
-                    value={editingBranch.payroll_calculation_mode ?? "daily"}
-                    onChange={(e) =>
-                      setEditingBranch({
-                        ...editingBranch,
-                        payroll_calculation_mode: e.target.value as "daily" | "hourly",
-                      })
-                    }
-                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2"
-                  >
-                    <option value="daily">Tính hoàn toàn theo ngày công</option>
-                    <option value="hourly">Tính hoàn toàn theo giờ làm</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="eb-hourly-rate" className="block text-[11px] font-semibold text-slate-600">
-                    Đơn giá giờ / PC giờ (đ/giờ)
-                  </label>
-                  <input
-                    id="eb-hourly-rate"
-                    type="number"
-                    min={0}
-                    value={editingBranch.default_hourly_rate ?? 0}
-                    onChange={(e) =>
-                      setEditingBranch({
-                        ...editingBranch,
-                        default_hourly_rate: Number(e.target.value),
-                      })
-                    }
-                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-1.5 pt-1 text-[11px] font-medium text-slate-700">
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={editingBranch.enable_daily_allowance ?? true}
-                    onChange={(e) =>
-                      setEditingBranch({
-                        ...editingBranch,
-                        enable_daily_allowance: e.target.checked,
-                      })
-                    }
-                    className="accent-[#E11D2E]"
-                  />
-                  Bật phụ cấp theo ngày (phụ cấp hiện trường theo ngày công)
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={editingBranch.enable_hourly_allowance ?? false}
-                    onChange={(e) =>
-                      setEditingBranch({
-                        ...editingBranch,
-                        enable_hourly_allowance: e.target.checked,
-                      })
-                    }
-                    className="accent-[#E11D2E]"
-                  />
-                  Bật phụ cấp theo giờ (cộng theo số giờ làm thực tế)
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={editingBranch.auto_full_day_on_working_day ?? true}
-                    onChange={(e) =>
-                      setEditingBranch({
-                        ...editingBranch,
-                        auto_full_day_on_working_day: e.target.checked,
-                      })
-                    }
-                    className="accent-[#E11D2E]"
-                  />
-                  Ngày làm việc bình thường (trừ Chủ nhật/Lễ) chấm công hợp lệ = đủ 1 công, OT chỉ tính khi có phiếu được duyệt
-                </label>
+                )}
               </div>
             </div>
 

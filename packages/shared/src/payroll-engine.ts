@@ -69,6 +69,7 @@ export interface ComputePayrollInput {
   enableHourlyAllowance?: boolean;
   hourlyRate?: number;
   standardHoursPerDay?: number;
+  otHoursPerDay?: number;
   autoFullDayOnWorkingDay?: boolean;
   standardWorkdaysMode: StandardWorkdaysMode;
   fixedStandardWorkdays: number;
@@ -309,48 +310,61 @@ export function computeEmployeePayroll(
   }
 
   const calcMode = input.payrollCalculationMode ?? "daily";
-  const enableDailyAllowance = input.enableDailyAllowance ?? true;
-  const enableHourlyAllowance = input.enableHourlyAllowance ?? false;
+  // Bật OT theo giờ mặc định nếu caller chưa truyền cờ (giữ tương thích ngược cho unit test)
+  const hasExplicitOtFlags =
+    input.enableHourlyAllowance !== undefined || input.enableDailyAllowance !== undefined;
+  const enableHourlyOt = hasExplicitOtFlags
+    ? (input.enableHourlyAllowance ?? false)
+    : true;
+  const enableDailyOt = hasExplicitOtFlags
+    ? (input.enableDailyAllowance ?? false)
+    : false;
   const standardHoursPerDay = Math.max(0.5, input.standardHoursPerDay ?? 8);
-  const hourlyAllowanceRate = Math.max(0, input.hourlyRate ?? 0);
+  const otHoursPerDay = Math.max(0.5, input.otHoursPerDay ?? standardHoursPerDay);
+  const branchHourlyRate = Math.max(0, input.hourlyRate ?? 0);
 
   const paidCredits = fullDays + halfDays * 0.5 + paidLeaveDays + holidayDays;
   const actualHours = actualWorkMinutes / 60;
 
+  // Khối 1: Lương chính (Tính theo ngày công hoặc Hoàn toàn theo giờ)
   let proratedBasePay = 0;
-  let hourlyAllowance = 0;
-
   if (calcMode === "hourly") {
     const totalPaidHours =
       actualHours + (paidLeaveDays + holidayDays) * standardHoursPerDay;
-    if (input.compensation.baseSalary > 0) {
-      const derivedHourlyRate =
-        standardWorkdays > 0
+    const effectiveHourlyRate =
+      branchHourlyRate > 0
+        ? branchHourlyRate
+        : standardWorkdays > 0
           ? input.compensation.baseSalary / (standardWorkdays * standardHoursPerDay)
           : 0;
-      proratedBasePay = Math.round(totalPaidHours * derivedHourlyRate);
-      if (enableHourlyAllowance && hourlyAllowanceRate > 0) {
-        hourlyAllowance = Math.round(actualHours * hourlyAllowanceRate);
-      }
-    } else if (hourlyAllowanceRate > 0) {
-      proratedBasePay = Math.round(totalPaidHours * hourlyAllowanceRate);
-    }
+    proratedBasePay = Math.round(totalPaidHours * effectiveHourlyRate);
   } else {
     proratedBasePay =
       standardWorkdays > 0
         ? Math.round((input.compensation.baseSalary * paidCredits) / standardWorkdays)
         : 0;
-    if (enableHourlyAllowance && hourlyAllowanceRate > 0) {
-      hourlyAllowance = Math.round(actualHours * hourlyAllowanceRate);
-    }
   }
 
-  const fieldAllowance = enableDailyAllowance
-    ? Math.round(fieldDays * input.compensation.fieldAllowancePerDay)
-    : 0;
-  const overtimePay = Math.round(
-    (overtimeMinutes / 60) * input.compensation.overtimeHourlyRate,
-  );
+  // Đã bỏ phụ cấp hiện trường theo yêu cầu vận hành
+  const fieldAllowance = 0;
+  const hourlyAllowance = 0;
+
+  // Khối 2: Phụ cấp Tăng ca (OT) - chỉ tính từ phiếu OT đã được HR/Admin duyệt
+  const approvedOtHours = overtimeMinutes / 60;
+  let overtimePay = 0;
+  if (approvedOtHours > 0) {
+    if (enableHourlyOt) {
+      overtimePay = Math.round(approvedOtHours * input.compensation.overtimeHourlyRate);
+    } else if (enableDailyOt) {
+      const otDayUnitRate =
+        standardWorkdays > 0 && input.compensation.baseSalary > 0
+          ? input.compensation.baseSalary / standardWorkdays
+          : branchHourlyRate > 0
+            ? otHoursPerDay * branchHourlyRate
+            : 0;
+      overtimePay = Math.round((approvedOtHours / otHoursPerDay) * otDayUnitRate);
+    }
+  }
   const manualBonus = Math.round(input.manualBonus ?? 0);
   const manualDeduction = Math.round(input.manualDeduction ?? 0);
 

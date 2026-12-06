@@ -172,8 +172,9 @@ describe("Attendance, Leave & Payroll Engines", () => {
     expect(payroll.holidayDays).toBe(1);
     expect(payroll.paidLeaveDays).toBe(1);
     expect(payroll.overtimeMinutes).toBe(60);
-    // 4 paid credits / 4 standard = 12,000,000 + 1,000,000 + 100,000 + 150,000 + 200,000 - 50,000 = 13,400,000
-    expect(payroll.netPay).toBe(13_400_000);
+    expect(payroll.fieldAllowance).toBe(0);
+    // 4 paid credits / 4 standard = 12,000,000 + 1,000,000 + OT 150,000 + 200,000 - 50,000 = 13,300,000
+    expect(payroll.netPay).toBe(13_300_000);
   });
 
   it("never credits OT when forgetting check-out and grants 1 credit on working days", () => {
@@ -201,7 +202,7 @@ describe("Attendance, Leave & Payroll Engines", () => {
     expect(shortWorkingDay.dayCredit).toBe(1);
   });
 
-  it("supports hourly payroll mode and toggling daily vs hourly allowances", () => {
+  it("supports hourly base pay + hourly OT vs daily-converted OT modes", () => {
     const hourlyPayroll = computeEmployeePayroll({
       employeeId: "emp-hourly",
       periodStart: "2026-05-02",
@@ -231,8 +232,8 @@ describe("Attendance, Leave & Payroll Engines", () => {
       holidayDates: [],
       weeklyOffDays: [0],
       payrollCalculationMode: "hourly",
-      enableDailyAllowance: false, // Tắt phụ cấp theo ngày
-      enableHourlyAllowance: true, // Bật tính hoàn toàn theo giờ
+      enableDailyAllowance: false,
+      enableHourlyAllowance: true, // OT tính theo giờ
       hourlyRate: 50_000,
       standardHoursPerDay: 8,
       compensation: {
@@ -250,5 +251,51 @@ describe("Attendance, Leave & Payroll Engines", () => {
     expect(hourlyPayroll.overtimePay).toBe(112_500);
     // 8h * 50,000 = 400,000 + OT 112,500 = 512,500
     expect(hourlyPayroll.netPay).toBe(512_500);
+
+    // OT quy đổi sang ngày công (đủ 8h OT = +1 ngày lương 500,000 -> 4h OT = 250,000)
+    const dailyConvertedOt = computeEmployeePayroll({
+      employeeId: "emp-daily-ot",
+      periodStart: "2026-05-02",
+      periodEnd: "2026-05-02",
+      attendanceRecords: [
+        {
+          work_date: "2026-05-02",
+          check_in_mode: "branch",
+          check_in_at: "2026-05-02T01:00:00Z",
+          check_out_at: "2026-05-02T09:00:00Z",
+          approval_status: "auto_approved",
+          day_credit: 1,
+          late_minutes: 0,
+          overtime_minutes: 0,
+        },
+      ],
+      leaveRequests: [],
+      overtimeRequests: [
+        {
+          work_date: "2026-05-02",
+          requested_hours: 4,
+          approved_hours: 4,
+          status: "approved",
+        },
+      ],
+      holidayDates: [],
+      weeklyOffDays: [0],
+      payrollCalculationMode: "daily",
+      enableDailyAllowance: true,
+      enableHourlyAllowance: false,
+      otHoursPerDay: 8,
+      compensation: {
+        baseSalary: 500_000, // 1 standard workday in range => 500,000/day
+        fixedAllowance: 0,
+        fieldAllowancePerDay: 0,
+        overtimeHourlyRate: 0,
+      },
+      standardWorkdaysMode: "calendar_weekdays",
+      fixedStandardWorkdays: 22,
+    });
+
+    expect(dailyConvertedOt.overtimeMinutes).toBe(240);
+    expect(dailyConvertedOt.overtimePay).toBe(250_000);
+    expect(dailyConvertedOt.netPay).toBe(750_000);
   });
 });

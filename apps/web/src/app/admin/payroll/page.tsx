@@ -56,12 +56,10 @@ export default function AdminPayrollPage() {
 
   // Branch rate rules quick-edit
   const [ruleOtRate, setRuleOtRate] = useState("0");
-  const [ruleFieldRate, setRuleFieldRate] = useState("0");
   const [ruleFullHours, setRuleFullHours] = useState("");
   const [ruleHalfHours, setRuleHalfHours] = useState("");
   const [ruleCalcMode, setRuleCalcMode] = useState<"daily" | "hourly">("daily");
-  const [ruleEnableDaily, setRuleEnableDaily] = useState(true);
-  const [ruleEnableHourly, setRuleEnableHourly] = useState(false);
+  const [ruleOtMode, setRuleOtMode] = useState<"hourly" | "daily" | "off">("hourly");
   const [ruleHourlyRate, setRuleHourlyRate] = useState("0");
   const [ruleAutoFullDay, setRuleAutoFullDay] = useState(true);
   const [savingBranchRules, setSavingBranchRules] = useState(false);
@@ -118,7 +116,6 @@ export default function AdminPayrollPage() {
         if (first) {
           setBranchId(first.id);
           setRuleOtRate(String(first.default_overtime_hourly_rate ?? 0));
-          setRuleFieldRate(String(first.default_field_allowance_per_day ?? 0));
           setRuleFullHours(
             first.full_day_hours_threshold !== null &&
               first.full_day_hours_threshold !== undefined
@@ -132,8 +129,13 @@ export default function AdminPayrollPage() {
               : "",
           );
           setRuleCalcMode(first.payroll_calculation_mode ?? "daily");
-          setRuleEnableDaily(first.enable_daily_allowance ?? true);
-          setRuleEnableHourly(first.enable_hourly_allowance ?? false);
+          setRuleOtMode(
+            (first.enable_hourly_allowance ?? false)
+              ? "hourly"
+              : (first.enable_daily_allowance ?? false)
+                ? "daily"
+                : "off",
+          );
           setRuleHourlyRate(String(first.default_hourly_rate ?? 0));
           setRuleAutoFullDay(first.auto_full_day_on_working_day ?? true);
         }
@@ -299,10 +301,10 @@ export default function AdminPayrollPage() {
         body: JSON.stringify({
           id: targetBranch.id,
           defaultOvertimeHourlyRate: Number(ruleOtRate) || 0,
-          defaultFieldAllowancePerDay: Number(ruleFieldRate) || 0,
+          defaultFieldAllowancePerDay: 0,
           payrollCalculationMode: ruleCalcMode,
-          enableDailyAllowance: ruleEnableDaily,
-          enableHourlyAllowance: ruleEnableHourly,
+          enableHourlyAllowance: ruleOtMode === "hourly",
+          enableDailyAllowance: ruleOtMode === "daily",
           defaultHourlyRate: Number(ruleHourlyRate) || 0,
           autoFullDayOnWorkingDay: ruleAutoFullDay,
           fullDayHoursThreshold: ruleFullHours.trim() ? Number(ruleFullHours) : null,
@@ -352,19 +354,19 @@ export default function AdminPayrollPage() {
         </div>
       )}
 
-      {/* Định mức lương tăng ca, phụ cấp hiện trường & số giờ 1 công theo chi nhánh */}
+      {/* Cấu hình 2 khối: Lương chính & Phụ cấp Tăng ca (OT) theo chi nhánh */}
       {branches.length > 0 && (
         <form
           onSubmit={handleSaveBranchRules}
-          className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+          className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wide text-slate-900">
-                Định mức Tăng ca, Phụ cấp Hiện trường &amp; Quy chuẩn 1 công của Chi nhánh
+                Cấu hình Cách tính Lương &amp; Phụ cấp Tăng ca (OT) theo Chi nhánh
               </h3>
               <p className="text-[11px] text-slate-500">
-                Mỗi chi nhánh tự cấu hình đơn giá OT/giờ, phụ cấp hiện trường/ngày và số giờ đủ 1 công (VD: 8h).
+                Tách riêng 2 khối: Lương chính (theo ngày công hoặc theo giờ) và Phụ cấp Tăng ca OT (theo giờ hoặc quy đổi ngày công).
               </p>
             </div>
             <button
@@ -375,128 +377,187 @@ export default function AdminPayrollPage() {
               {savingBranchRules ? "Đang lưu..." : "Lưu định mức chi nhánh"}
             </button>
           </div>
-          <div className="grid gap-3 text-xs sm:grid-cols-4">
-            <div>
-              <label htmlFor="br-ot-rate" className="block text-[11px] font-semibold text-slate-600">
-                Đơn giá tăng ca (đ / giờ)
-              </label>
-              <input
-                id="br-ot-rate"
-                type="number"
-                min={0}
-                value={ruleOtRate}
-                onChange={(e) => setRuleOtRate(e.target.value)}
-                placeholder="VD: 50000"
-                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 px-2.5"
-              />
-            </div>
-            <div>
-              <label htmlFor="br-fa-rate" className="block text-[11px] font-semibold text-slate-600">
-                Phụ cấp hiện trường (đ / ngày)
-              </label>
-              <input
-                id="br-fa-rate"
-                type="number"
-                min={0}
-                value={ruleFieldRate}
-                onChange={(e) => setRuleFieldRate(e.target.value)}
-                placeholder="VD: 100000"
-                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 px-2.5"
-              />
-            </div>
-            <div>
-              <label htmlFor="br-full-hrs" className="block text-[11px] font-semibold text-slate-600">
-                Giờ làm tính 1 công (trống = theo ca)
-              </label>
-              <input
-                id="br-full-hrs"
-                type="number"
-                step="0.5"
-                min={0.5}
-                max={24}
-                value={ruleFullHours}
-                onChange={(e) => setRuleFullHours(e.target.value)}
-                placeholder="VD: 8"
-                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 px-2.5"
-              />
-            </div>
-            <div>
-              <label htmlFor="br-half-hrs" className="block text-[11px] font-semibold text-slate-600">
-                Giờ tính 0.5 công (trống = theo ca)
-              </label>
-              <input
-                id="br-half-hrs"
-                type="number"
-                step="0.5"
-                min={0}
-                max={24}
-                value={ruleHalfHours}
-                onChange={(e) => setRuleHalfHours(e.target.value)}
-                placeholder="VD: 4"
-                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 px-2.5"
-              />
-            </div>
-          </div>
 
-          <div className="grid gap-3 border-t border-slate-100 pt-3 text-xs sm:grid-cols-4">
-            <div>
-              <label htmlFor="br-calc-mode" className="block text-[11px] font-semibold text-slate-600">
-                Chế độ tính công/lương
-              </label>
-              <select
-                id="br-calc-mode"
-                value={ruleCalcMode}
-                onChange={(e) => setRuleCalcMode(e.target.value as "daily" | "hourly")}
-                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
-              >
-                <option value="daily">Tính hoàn toàn theo ngày</option>
-                <option value="hourly">Tính hoàn toàn theo giờ</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="br-hourly-rate" className="block text-[11px] font-semibold text-slate-600">
-                Đơn giá giờ / PC giờ (đ/h)
-              </label>
-              <input
-                id="br-hourly-rate"
-                type="number"
-                min={0}
-                value={ruleHourlyRate}
-                onChange={(e) => setRuleHourlyRate(e.target.value)}
-                placeholder="VD: 40000"
-                className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 px-2.5"
-              />
-            </div>
-            <div className="flex flex-col justify-center gap-1.5 sm:col-span-2">
-              <div className="flex flex-wrap gap-4">
-                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={ruleEnableDaily}
-                    onChange={(e) => setRuleEnableDaily(e.target.checked)}
-                    className="accent-[#E11D2E]"
-                  />
-                  Bật phụ cấp theo ngày
-                </label>
-                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={ruleEnableHourly}
-                    onChange={(e) => setRuleEnableHourly(e.target.checked)}
-                    className="accent-[#E11D2E]"
-                  />
-                  Bật phụ cấp theo giờ
-                </label>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* Khối 1: Lương chính & Quy chuẩn ngày công */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-900">
+                  Khối 1 · Cách tính Lương chính &amp; Ngày công
+                </span>
+                <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                  {ruleCalcMode === "hourly" ? "Tính theo giờ" : "Tính theo ngày"}
+                </span>
               </div>
-              <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={ruleAutoFullDay}
-                  onChange={(e) => setRuleAutoFullDay(e.target.checked)}
-                  className="accent-[#E11D2E]"
-                />
-                Ngày thường chấm công hợp lệ = 1 công (OT chỉ tính khi duyệt phiếu tăng ca)
-              </label>
+
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="br-calc-mode" className="block text-[11px] font-semibold text-slate-600">
+                    Chế độ tính lương chính
+                  </label>
+                  <select
+                    id="br-calc-mode"
+                    value={ruleCalcMode}
+                    onChange={(e) => setRuleCalcMode(e.target.value as "daily" | "hourly")}
+                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                  >
+                    <option value="daily">Tính hoàn toàn theo ngày công</option>
+                    <option value="hourly">Tính hoàn toàn theo giờ làm</option>
+                  </select>
+                </div>
+
+                {ruleCalcMode === "hourly" ? (
+                  <div>
+                    <label htmlFor="br-hourly-rate" className="block text-[11px] font-semibold text-slate-600">
+                      Đơn giá lương giờ (đ/h, 0 = quy đổi từ Lương CB)
+                    </label>
+                    <input
+                      id="br-hourly-rate"
+                      type="number"
+                      min={0}
+                      value={ruleHourlyRate}
+                      onChange={(e) => setRuleHourlyRate(e.target.value)}
+                      placeholder="VD: 40000"
+                      className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="br-full-hrs" className="block text-[11px] font-semibold text-slate-600">
+                      Số giờ chuẩn = 1 công (VD: 8h)
+                    </label>
+                    <input
+                      id="br-full-hrs"
+                      type="number"
+                      step="0.5"
+                      min={0.5}
+                      max={24}
+                      value={ruleFullHours}
+                      onChange={(e) => setRuleFullHours(e.target.value)}
+                      placeholder="VD: 8"
+                      className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {ruleCalcMode === "daily" && (
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 text-[11px] font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={ruleAutoFullDay}
+                      onChange={(e) => setRuleAutoFullDay(e.target.checked)}
+                      className="accent-[#E11D2E]"
+                    />
+                    Ngày thường (trừ Chủ nhật/Lễ) chấm công hợp lệ = đủ 1 công
+                  </label>
+                  {!ruleAutoFullDay && (
+                    <div className="max-w-xs">
+                      <label htmlFor="br-half-hrs" className="block text-[11px] font-semibold text-slate-600">
+                        Giờ tối thiểu tính 0.5 công (trống = theo ca)
+                      </label>
+                      <input
+                        id="br-half-hrs"
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={24}
+                        value={ruleHalfHours}
+                        onChange={(e) => setRuleHalfHours(e.target.value)}
+                        placeholder="VD: 4"
+                        className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <p className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-600">
+                <strong>Công thức:</strong>{" "}
+                {ruleCalcMode === "hourly"
+                  ? Number(ruleHourlyRate) > 0
+                    ? `Lương chính = [Giờ làm thực tế + (Phép + Lễ) × Giờ chuẩn] × ${formatVnd(Number(ruleHourlyRate))}/giờ.`
+                    : "Lương chính = [Giờ làm thực tế + (Phép + Lễ) × Giờ chuẩn] × [Lương CB / (Công chuẩn × Giờ chuẩn)]."
+                  : ruleAutoFullDay
+                    ? "Lương chính = Lương CB × (Số ngày đi làm + Phép + Lễ) / Công chuẩn. Quên checkout vẫn tính đủ 1 công, không sinh OT."
+                    : "Lương chính = Lương CB × (Đủ công + 0.5 × Nửa công + Phép + Lễ) / Công chuẩn dựa trên ngưỡng giờ làm."}
+              </p>
+            </div>
+
+            {/* Khối 2: Phụ cấp Tăng ca (OT) */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-900">
+                  Khối 2 · Phụ cấp Tăng ca (OT)
+                </span>
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-[#E11D2E]">
+                  Chỉ tính khi HR duyệt phiếu OT
+                </span>
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="br-ot-mode" className="block text-[11px] font-semibold text-slate-600">
+                    Cách tính phụ cấp OT
+                  </label>
+                  <select
+                    id="br-ot-mode"
+                    value={ruleOtMode}
+                    onChange={(e) =>
+                      setRuleOtMode(e.target.value as "hourly" | "daily" | "off")
+                    }
+                    className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                  >
+                    <option value="hourly">Tính OT theo giờ (đ / giờ)</option>
+                    <option value="daily">Quy đổi OT thành ngày công (theo giờ chuẩn)</option>
+                    <option value="off">Tắt phụ cấp OT (0 đ)</option>
+                  </select>
+                </div>
+
+                {ruleOtMode === "hourly" ? (
+                  <div>
+                    <label htmlFor="br-ot-rate" className="block text-[11px] font-semibold text-slate-600">
+                      Đơn giá tăng ca (đ / giờ OT)
+                    </label>
+                    <input
+                      id="br-ot-rate"
+                      type="number"
+                      min={0}
+                      value={ruleOtRate}
+                      onChange={(e) => setRuleOtRate(e.target.value)}
+                      placeholder="VD: 50000"
+                      className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                    />
+                  </div>
+                ) : ruleOtMode === "daily" ? (
+                  <div>
+                    <label htmlFor="br-ot-day-hrs" className="block text-[11px] font-semibold text-slate-600">
+                      Số giờ OT quy đổi 1 ngày công (VD: 8h)
+                    </label>
+                    <input
+                      id="br-ot-day-hrs"
+                      type="number"
+                      step="0.5"
+                      min={0.5}
+                      max={24}
+                      value={ruleFullHours}
+                      onChange={(e) => setRuleFullHours(e.target.value)}
+                      placeholder="Mặc định 8h"
+                      className="mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5"
+                    />
+                  </div>
+                ) : null}
+              </div>
+
+              <p className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-600">
+                <strong>Công thức:</strong>{" "}
+                {ruleOtMode === "hourly"
+                  ? `Tiền OT = Tổng giờ trên các phiếu OT ĐÃ DUYỆT × ${formatVnd(Number(ruleOtRate) || 0)}/giờ (hoặc đơn giá OT riêng của nhân viên nếu > 0).`
+                  : ruleOtMode === "daily"
+                    ? `Tiền OT = (Tổng giờ trên các phiếu OT ĐÃ DUYỆT / ${ruleFullHours.trim() || "8"} giờ) × (Lương CB / Công chuẩn). Đủ ${ruleFullHours.trim() || "8"}h OT = +1 ngày lương.`
+                    : "Chi nhánh đang tắt phụ cấp OT — mọi phiếu tăng ca được duyệt vẫn lưu lịch sử nhưng cộng 0 đ vào bảng lương."}
+              </p>
             </div>
           </div>
         </form>
@@ -516,7 +577,6 @@ export default function AdminPayrollPage() {
             const selected = branches.find((b) => b.id === nextId);
             if (selected) {
               setRuleOtRate(String(selected.default_overtime_hourly_rate ?? 0));
-              setRuleFieldRate(String(selected.default_field_allowance_per_day ?? 0));
               setRuleFullHours(
                 selected.full_day_hours_threshold !== null &&
                   selected.full_day_hours_threshold !== undefined
@@ -530,8 +590,13 @@ export default function AdminPayrollPage() {
                   : "",
               );
               setRuleCalcMode(selected.payroll_calculation_mode ?? "daily");
-              setRuleEnableDaily(selected.enable_daily_allowance ?? true);
-              setRuleEnableHourly(selected.enable_hourly_allowance ?? false);
+              setRuleOtMode(
+                (selected.enable_hourly_allowance ?? false)
+                  ? "hourly"
+                  : (selected.enable_daily_allowance ?? false)
+                    ? "daily"
+                    : "off",
+              );
               setRuleHourlyRate(String(selected.default_hourly_rate ?? 0));
               setRuleAutoFullDay(selected.auto_full_day_on_working_day ?? true);
             }
