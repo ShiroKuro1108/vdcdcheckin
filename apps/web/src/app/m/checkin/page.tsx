@@ -10,8 +10,13 @@ import {
   type CompanySettings,
 } from "@chamcong/shared";
 import {
+  ArrowRight,
   Bell,
+  Building2,
+  Check,
+  ChevronLeft,
   Clock,
+  Laptop,
   LogIn,
   LogOut,
   MapPin,
@@ -78,6 +83,7 @@ export default function MobileCheckInPage() {
   const [rangeRecords, setRangeRecords] = useState<HistoryItem[]>([]);
 
   const [selectedMode, setSelectedMode] = useState<CheckInMode>("branch");
+  const [mobileStep, setMobileStep] = useState<"select" | "detail">("select");
   const [fromDate, setFromDate] = useState(() => {
     const today = formatWorkDate(new Date());
     return `${today.slice(0, 7)}-01`;
@@ -219,6 +225,45 @@ export default function MobileCheckInPage() {
   const isCompletedToday = Boolean(todayRecord && todayRecord.check_out_at);
   const currentMonthNum = Number(formatWorkDate(new Date()).split("-")[1]);
 
+  const modeCards: Array<{
+    id: CheckInMode;
+    title: string;
+    desc: string;
+    icon: typeof Building2;
+    enabled: boolean;
+  }> = [
+    {
+      id: "branch",
+      title: "Chấm công văn phòng",
+      desc: "Định vị trong bán kính VP, vui lòng chọn đúng văn phòng của bạn.",
+      icon: Building2,
+      enabled: true,
+    },
+    {
+      id: "field",
+      title: "Chấm công hiện trường",
+      desc: "Định vị trong bán kính dự án / điểm công tác ngoài văn phòng.",
+      icon: MapPin,
+      enabled:
+        session.employee.can_field_check_in && settings?.mobile_web_policy !== "branch_only",
+    },
+    {
+      id: "wfh",
+      title: "Chấm công online",
+      desc: "Làm việc từ xa, áp dụng theo quyền WFH hoặc đơn làm online đã duyệt.",
+      icon: Laptop,
+      enabled:
+        session.employee.can_wfh_check_in || settings?.mobile_web_policy !== "branch_only",
+    },
+  ];
+
+  const activeModeTitle =
+    selectedMode === "field"
+      ? "Chấm công hiện trường"
+      : selectedMode === "wfh"
+        ? "Chấm công online"
+        : "Chấm công văn phòng";
+
   return (
     <MobileShell
       employeeName={session.employee.full_name}
@@ -227,34 +272,145 @@ export default function MobileCheckInPage() {
       activeSubTab="checkin"
       hideMobileDefaultHeader
     >
-      {/* Mobile Curved Red Header matching Screenshots 11 & 12 */}
-      <div className="relative overflow-hidden rounded-b-[26px] bg-[#d71920] px-4 pt-3 pb-7 text-white shadow-sm lg:hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-white/10"
-        />
-        <div className="relative flex items-center justify-between">
-          <span className="w-9" />
-          <p className="text-sm font-semibold text-white/95">Chấm công</p>
-          <Link
-            href="/m/notifications"
-            aria-label="Thông báo"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
-          >
-            <Bell className="h-4.5 w-4.5" aria-hidden="true" />
-          </Link>
-        </div>
-        <h1 className="relative mt-2.5 text-center text-lg font-bold tracking-tight text-white">
-          Chấm công &amp; Hiện trường
-        </h1>
-        <p className="relative mt-0.5 text-center text-xs text-white/85">
-          {session.employeeOrg?.branchName || "Chi nhánh mặc định"}
-          {session.employeeOrg?.shiftWindow ? ` · Ca ${session.employeeOrg.shiftWindow}` : ""}
-        </p>
-      </div>
+      {/* ===================== MOBILE STEP 1: CHỌN HÌNH THỨC CHẤM CÔNG ===================== */}
+      {mobileStep === "select" && (
+        <div className="lg:hidden">
+          <div className="relative overflow-hidden rounded-b-[26px] bg-[#d71920] px-4 pt-3.5 pb-7 text-white shadow-sm">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-white/10"
+            />
+            <div className="relative flex items-center justify-between">
+              <span className="w-9" />
+              <p className="text-sm font-semibold text-white/95">Chấm công</p>
+              <Link
+                href="/m/notifications"
+                aria-label="Thông báo"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+              >
+                <Bell className="h-4.5 w-4.5" aria-hidden="true" />
+              </Link>
+            </div>
+            <h1 className="relative mt-2.5 text-center text-lg font-bold tracking-tight text-white">
+              Chọn hình thức chấm công
+            </h1>
+            <p className="relative mt-0.5 text-center text-xs text-white/85">
+              Chọn nơi bạn đang làm việc để chấm công.
+            </p>
+          </div>
 
-      {/* Content Container */}
-      <div className="mx-auto max-w-4xl space-y-4 px-3.5 pt-4 pb-44 lg:px-0 lg:pt-0 lg:pb-6">
+          <div className="space-y-3 px-3.5 pt-4 pb-36">
+            {modeCards.map((card) => {
+              const Icon = card.icon;
+              const selected = selectedMode === card.id;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  disabled={!card.enabled}
+                  onClick={() => setSelectedMode(card.id)}
+                  className={`flex w-full items-center gap-3.5 rounded-2xl border p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                    selected
+                      ? "border-[#d71920] bg-[#fef2f2]/80"
+                      : "border-slate-200/80 bg-white hover:bg-slate-50"
+                  }`}
+                >
+                  <span
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                      selected
+                        ? "bg-[#d71920] text-white"
+                        : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`text-sm font-bold ${
+                        selected ? "text-[#d71920]" : "text-slate-900"
+                      }`}
+                    >
+                      {card.title}
+                    </p>
+                    <p className="mt-0.5 text-xs leading-4 text-slate-500">{card.desc}</p>
+                    {!card.enabled && (
+                      <p className="mt-1 text-[11px] font-medium text-amber-700">
+                        Chưa cấp quyền cho hình thức này
+                      </p>
+                    )}
+                  </div>
+
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                      selected
+                        ? "border-[#d71920] bg-[#d71920] text-white"
+                        : "border-slate-300 bg-white"
+                    }`}
+                  >
+                    {selected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="fixed right-0 bottom-16 left-0 z-20 mx-auto max-w-md px-2 lg:hidden">
+            <div className="rounded-t-2xl border border-slate-200/80 bg-white/95 px-4 py-3.5 shadow-[0_-6px_24px_-6px_rgba(15,23,42,0.12)] backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setMobileStep("detail")}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#d71920] px-5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#b91c1c]"
+              >
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                Tiếp tục
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== MOBILE STEP 2 HEADER: CHẾ ĐỘ ĐÃ CHỌN ===================== */}
+      {mobileStep === "detail" && (
+        <div className="relative overflow-hidden rounded-b-[26px] bg-[#d71920] px-4 pt-3.5 pb-7 text-white shadow-sm lg:hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-white/10"
+          />
+          <div className="relative flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setMobileStep("select")}
+              aria-label="Chọn lại hình thức chấm công"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+            >
+              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <p className="text-sm font-semibold text-white/95">Chấm công</p>
+            <Link
+              href="/m/notifications"
+              aria-label="Thông báo"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+            >
+              <Bell className="h-4.5 w-4.5" aria-hidden="true" />
+            </Link>
+          </div>
+          <h1 className="relative mt-2.5 text-center text-lg font-bold tracking-tight text-white">
+            {activeModeTitle}
+          </h1>
+          <p className="relative mt-0.5 text-center text-xs text-white/85">
+            {session.employeeOrg?.branchName || "Chi nhánh mặc định"}
+            {session.employeeOrg?.shiftWindow ? ` · Ca ${session.employeeOrg.shiftWindow}` : ""}
+          </p>
+        </div>
+      )}
+
+      {/* Content Container (Desktop always visible; Mobile visible in detail step) */}
+      <div
+        className={`mx-auto max-w-4xl space-y-4 px-3.5 pt-4 pb-44 lg:block lg:px-0 lg:pt-0 lg:pb-6 ${
+          mobileStep === "select" ? "hidden" : "block"
+        }`}
+      >
         {offlineCount > 0 && (
           <AlertBanner
             tone="warning"
@@ -489,51 +645,55 @@ export default function MobileCheckInPage() {
         </div>
       </div>
 
-      {/* Mobile Floating Bottom Action Sheet matching Screenshots 11 & 12 */}
-      <div className="fixed right-0 bottom-16 left-0 z-20 mx-auto max-w-md px-2 lg:hidden">
-        <div className="rounded-t-2xl border border-slate-200/80 bg-white/95 px-3.5 pt-3 pb-3 shadow-[0_-6px_24px_-6px_rgba(15,23,42,0.12)] backdrop-blur-md">
-          <button
-            type="button"
-            disabled={isCompletedToday}
-            onClick={() => openActionSheet("field")}
-            className="mb-2.5 flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-slate-100 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-200 disabled:opacity-50"
-          >
-            <MapPin className="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
-            {todayRecord?.check_in_mode === "field" && isSessionOpen
-              ? "Ghi nhận điểm ghé thăm hiện trường"
-              : "Chấm công hiện trường / Công tác"}
-          </button>
+      {/* Mobile Floating Bottom Action Sheet (detail step only) */}
+      {mobileStep === "detail" && (
+        <div className="fixed right-0 bottom-16 left-0 z-20 mx-auto max-w-md px-2 lg:hidden">
+          <div className="rounded-t-2xl border border-slate-200/80 bg-white/95 px-3.5 pt-3 pb-3 shadow-[0_-6px_24px_-6px_rgba(15,23,42,0.12)] backdrop-blur-md">
+            {selectedMode === "field" && (
+              <button
+                type="button"
+                disabled={isCompletedToday}
+                onClick={() => openActionSheet("field")}
+                className="mb-2.5 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#d71920] px-3 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#b91c1c] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <MapPin className="h-4 w-4" aria-hidden="true" />
+                {todayRecord?.check_in_mode === "field" && isSessionOpen
+                  ? "Ghi nhận điểm ghé thăm hiện trường"
+                  : "Bắt đầu di chuyển"}
+              </button>
+            )}
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              disabled={isSessionOpen || isCompletedToday}
-              onClick={() => openActionSheet("branch")}
-              className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                !isSessionOpen && !isCompletedToday
-                  ? "bg-[#d71920] text-white shadow-xs hover:bg-[#b91c1c]"
-                  : "bg-slate-100 text-slate-500"
-              }`}
-            >
-              <LogIn className="h-4 w-4" aria-hidden="true" />
-              Check In
-            </button>
-            <button
-              type="button"
-              disabled={!isSessionOpen}
-              onClick={() => openActionSheet(todayRecord?.check_in_mode ?? "branch")}
-              className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                isSessionOpen
-                  ? "bg-[#d71920] text-white shadow-xs hover:bg-[#b91c1c]"
-                  : "bg-slate-100 text-slate-500"
-              }`}
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              Check Out
-            </button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isSessionOpen || isCompletedToday}
+                onClick={() => openActionSheet(selectedMode)}
+                className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                  !isSessionOpen && !isCompletedToday
+                    ? "bg-[#d71920] text-white shadow-xs hover:bg-[#b91c1c]"
+                    : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                <LogIn className="h-4 w-4" aria-hidden="true" />
+                Check In
+              </button>
+              <button
+                type="button"
+                disabled={!isSessionOpen}
+                onClick={() => openActionSheet(todayRecord?.check_in_mode ?? selectedMode)}
+                className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                  isSessionOpen
+                    ? "bg-[#d71920] text-white shadow-xs hover:bg-[#b91c1c]"
+                    : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Check Out
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Modal for Live GPS + Camera Capture */}
       <Modal
@@ -545,6 +705,7 @@ export default function MobileCheckInPage() {
         maxWidth="max-w-lg"
       >
         <CheckInPanel
+          key={selectedMode}
           employee={session.employee}
           allowedBranchIds={session.allowedBranchIds}
           settings={settings}
