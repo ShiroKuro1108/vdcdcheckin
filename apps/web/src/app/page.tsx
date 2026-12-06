@@ -1,13 +1,67 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowRight, Building2, Crown, ShieldCheck, Smartphone } from "lucide-react";
+import { HomeLogoutButton } from "@/components/home-logout-button";
 import { getServerEnv } from "@/lib/env";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+const ROLE_LABELS: Record<string, string> = {
+  superadmin: "Superadmin",
+  admin: "Admin chi nhánh",
+  manager: "Quản lý",
+  employee: "Nhân viên",
+};
+
+export default async function HomePage() {
   const env = getServerEnv();
+  if (!env.supabaseConfigured || !env.supabaseAdminConfigured) {
+    redirect("/m/login");
+  }
 
-  const portals = [
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/m/login");
+  }
+
+  const admin = createAdminClient();
+  const [{ data: profile }, { data: employee }] = await Promise.all([
+    admin
+      .from("user_profiles")
+      .select("id, email, role, is_active, must_change_password")
+      .eq("id", user.id)
+      .maybeSingle<{
+        id: string;
+        email: string;
+        role: "superadmin" | "admin" | "manager" | "employee";
+        is_active: boolean;
+        must_change_password: boolean;
+      }>(),
+    admin
+      .from("employees")
+      .select("full_name, employee_code")
+      .eq("user_id", user.id)
+      .maybeSingle<{ full_name: string; employee_code: string }>(),
+  ]);
+
+  if (!profile || !profile.is_active) {
+    redirect("/m/login");
+  }
+
+  if (profile.must_change_password) {
+    redirect("/m/change-password");
+  }
+
+  const allPortals = [
     {
       href: "/m",
+      roles: ["employee", "manager", "admin", "superadmin"],
       title: "Cổng Nhân viên (Mobile Web)",
       path: "/m",
       description:
@@ -17,6 +71,7 @@ export default function HomePage() {
     },
     {
       href: "/admin",
+      roles: ["manager", "admin", "superadmin"],
       title: "Cổng Quản trị Chi nhánh",
       path: "/admin",
       description:
@@ -26,6 +81,7 @@ export default function HomePage() {
     },
     {
       href: "/superadmin",
+      roles: ["superadmin"],
       title: "Cổng Superadmin Hệ thống",
       path: "/superadmin",
       description:
@@ -34,6 +90,14 @@ export default function HomePage() {
       iconBg: "bg-slate-800 text-white",
     },
   ];
+
+  const visiblePortals = allPortals.filter((p) => p.roles.includes(profile.role));
+  const gridColsClass =
+    visiblePortals.length === 1
+      ? "sm:grid-cols-1 max-w-md"
+      : visiblePortals.length === 2
+        ? "sm:grid-cols-2"
+        : "sm:grid-cols-3";
 
   return (
     <main className="flex min-h-dvh flex-col justify-center bg-[#f8fafc] px-4 py-10 sm:px-6">
@@ -47,22 +111,28 @@ export default function HomePage() {
               </span>
             </div>
             <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              Hệ thống Chấm công Doanh nghiệp
+              Trang chủ Hệ thống
             </h1>
           </div>
-          <span className="inline-flex w-fit items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700">
-            <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            Xác thực đa chi nhánh
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">
+              <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+              <span>
+                {employee?.full_name || profile.email} ·{" "}
+                {ROLE_LABELS[profile.role] ?? profile.role}
+              </span>
+            </span>
+            <HomeLogoutButton />
+          </div>
         </div>
 
         <p className="mt-5 max-w-2xl text-sm leading-6 text-slate-600">
-          Chọn đúng cổng làm việc tương ứng với vai trò của bạn để thực hiện chấm công, phê
-          duyệt yêu cầu hoặc quản trị bảng lương.
+          Các cổng làm việc được hiển thị theo phân quyền tài khoản của bạn.
         </p>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          {portals.map((portal) => {
+        <div className={`mt-6 grid gap-4 ${gridColsClass}`}>
+          {visiblePortals.map((portal) => {
             const Icon = portal.icon;
             return (
               <Link

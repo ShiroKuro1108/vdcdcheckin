@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, KeyRound, Lock, Mail } from "lucide-react";
 import { AlertBanner, Button, FormField, Input, Modal } from "@/components/ui";
@@ -17,6 +17,35 @@ export default function MobileLoginPage() {
   const [forgotIdentifier, setForgotIdentifier] = useState("");
   const [forgotSending, setForgotSending] = useState(false);
   const [forgotMessage, setForgotMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function checkExistingSession() {
+      try {
+        const res = await fetch("/api/v1/auth/me");
+        if (!res.ok || !active) return;
+        const data = (await res.json()) as {
+          ok?: boolean;
+          code?: string;
+          profile?: { must_change_password?: boolean };
+        };
+        if (data.code === "MUST_CHANGE_PASSWORD" || data.profile?.must_change_password) {
+          router.replace("/m/change-password");
+          return;
+        }
+        if (data.ok) {
+          router.replace("/");
+          router.refresh();
+        }
+      } catch {
+        // Chưa đăng nhập hoặc ngoại tuyến -> giữ ở trang đăng nhập
+      }
+    }
+    void checkExistingSession();
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   async function handleLoginSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,12 +72,8 @@ export default function MobileLoginPage() {
 
       if (data.user?.mustChangePassword) {
         router.replace("/m/change-password");
-      } else if (data.user?.role === "superadmin") {
-        router.replace("/superadmin");
-      } else if (data.user?.role === "admin") {
-        router.replace("/admin");
       } else {
-        router.replace("/m");
+        router.replace("/");
       }
       router.refresh();
     } catch {

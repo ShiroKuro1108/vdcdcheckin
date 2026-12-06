@@ -30,7 +30,7 @@ export default function ChangePasswordPage() {
         return;
       }
 
-      router.replace("/m");
+      router.replace("/");
       router.refresh();
     } catch {
       setErrorMsg("Lỗi kết nối máy chủ.");

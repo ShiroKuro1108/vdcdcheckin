@@ -522,9 +522,8 @@ export default function MobileAttendancePage() {
     setSubmitting(false);
     setStatusBanner({
       type: result.failed === 0 ? "success" : "info",
-      text: `Đã đồng bộ ${result.synced} bản ghi ngoại tuyến${
-        result.failed > 0 ? `, còn ${result.failed} bản ghi lỗi` : ""
-      }.`,
+      text: `Đã đồng bộ ${result.synced} bản ghi ngoại tuyến${result.failed > 0 ? `, còn ${result.failed} bản ghi lỗi` : ""
+        }.`,
     });
   }
 
@@ -704,11 +703,10 @@ export default function MobileAttendancePage() {
                         disabled={!item.enabled}
                         aria-pressed={selected}
                         onClick={() => setMode(item.id)}
-                        className={`min-h-11 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                          selected
-                            ? "border-[#dc2626] bg-red-50 text-[#dc2626]"
-                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                        }`}
+                        className={`min-h-11 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${selected
+                          ? "border-[#dc2626] bg-red-50 text-[#dc2626]"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
                       >
                         {item.label}
                       </button>

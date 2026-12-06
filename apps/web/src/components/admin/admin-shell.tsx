@@ -168,10 +168,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex gap-2">
             <Link
-              href="/m"
-              className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              href="/"
+              className="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              Cổng Nhân viên
+              Trang chủ
+            </Link>
+            <Link
+              href="/m"
+              className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Nhân viên
             </Link>
             <button
               type="button"
