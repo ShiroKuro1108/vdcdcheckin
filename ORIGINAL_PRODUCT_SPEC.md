@@ -7,7 +7,7 @@
 ## 1. YÊU CẦU NGHIỆP VỤ TỔNG QUÁT
 
 ### 1.1. Bối cảnh và mục tiêu sản phẩm
-Hệ thống giải quyết bài toán ghi nhận thời gian làm việc chính xác, minh bạch và chống gian lận cho **một doanh nghiệp duy nhất** có thể vận hành nhiều chi nhánh, nhiều phòng ban và ba hình thức làm việc (tại văn phòng/chi nhánh cố định, làm việc tại hiện trường/ngoài văn phòng và làm việc từ xa có phê duyệt). Sản phẩm giúp tự động hóa trọn vẹn từ khâu điểm danh vào ca (Check-in) và ra ca (Check-out), theo dõi tác nghiệp hiện trường, quản lý đơn từ nghỉ phép đến tổng hợp công, tính lương và cho phép nhân viên xem, xuất bảng lương trực tiếp trên ứng dụng di động.
+Hệ thống giải quyết bài toán ghi nhận thời gian làm việc chính xác, minh bạch và chống gian lận cho nhiều doanh nghiệp có thể vận hành nhiều chi nhánh, nhiều phòng ban và ba hình thức làm việc (tại văn phòng/chi nhánh cố định, làm việc tại hiện trường/ngoài văn phòng và làm việc từ xa có phê duyệt). Sản phẩm giúp tự động hóa trọn vẹn từ khâu điểm danh vào ca (Check-in) và ra ca (Check-out), theo dõi tác nghiệp hiện trường, quản lý đơn từ nghỉ phép đến tổng hợp công, tính lương và cho phép nhân viên xem, xuất bảng lương trực tiếp trên ứng dụng di động.
 
 ### 1.2. Phạm vi và nguyên tắc nghiệp vụ cốt lõi
 - **Kiến trúc dành riêng cho một doanh nghiệp (Single-Tenant):** Toàn bộ hệ thống phục vụ độc quyền cho một doanh nghiệp duy nhất. Không tồn tại chức năng khởi tạo mới, chuyển đổi hay tạm ngưng nhiều doanh nghiệp; dữ liệu nội bộ được phân tách quyền truy cập theo **chi nhánh, phòng ban và vai trò người dùng**.

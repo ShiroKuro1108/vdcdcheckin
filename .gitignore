@@ -24,6 +24,7 @@ supabase/.branches/
 # Local AI agent skills / IDE configs / Workflows
 .agents/
 skills-lock.json
+AGENTS.md
 .vscode/
 .idea/
 .github/workflows/

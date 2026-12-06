@@ -14,10 +14,10 @@ Tài liệu này hướng dẫn đưa toàn bộ hệ thống Chấm công & Tí
    - `0003_rls_and_triggers.sql`
    - `0004_storage_buckets.sql`
 4. Tiếp tục chạy file `supabase/seed.sql` để tạo cấu hình doanh nghiệp **VDCD GROUP**, chi nhánh, phòng ban, ca làm việc và lịch ngày lễ Việt Nam.
-5. Lấy thông tin kết nối tại **Project Settings → API**:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` *(chỉ dùng phía server)*
+   5. Lấy thông tin kết nối tại **Project Settings → API**:
+      - `NEXT_PUBLIC_SUPABASE_URL`
+      - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+      - `SUPABASE_SERVICE_ROLE_KEY` *(chỉ dùng phía server)*
 
 ---
 
