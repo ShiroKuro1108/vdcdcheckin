@@ -607,7 +607,7 @@ export default function AdminPayrollPage() {
 
       {/* Khởi tạo kỳ lương */}
       <Surface padding="md">
-        <form onSubmit={handleGenerate} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <form onSubmit={handleGenerate} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <FormField htmlFor="gen-branch" label="Chi nhánh">
             <Select
               id="gen-branch"
