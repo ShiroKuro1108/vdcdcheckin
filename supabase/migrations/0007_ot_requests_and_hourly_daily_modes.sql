@@ -42,7 +42,7 @@ create index if not exists overtime_requests_status_idx
 drop trigger if exists trg_overtime_requests_updated_at on public.overtime_requests;
 create trigger trg_overtime_requests_updated_at
   before update on public.overtime_requests
-  for each row execute function public.set_updated_at();
+  for each row execute function private.set_updated_at();
 
 alter table public.overtime_requests enable row level security;
 
