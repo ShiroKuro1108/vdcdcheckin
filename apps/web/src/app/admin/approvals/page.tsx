@@ -11,6 +11,7 @@ import {
   Input,
   LoadingState,
   PageHeader,
+  PastelKpiCard,
   RequestStatusBadge,
   Select,
   Surface,
@@ -287,10 +288,41 @@ export default function AdminApprovalsPage() {
         }
       />
 
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <PastelKpiCard
+          eyebrow="NGHỈ PHÉP"
+          label="Chờ phê duyệt"
+          value={leaves.filter((l) => l.status === "pending").length}
+          color="violet"
+          watermarkIcon={CalendarDays}
+        />
+        <PastelKpiCard
+          eyebrow="TĂNG CA (OT)"
+          label="Chờ phê duyệt"
+          value={overtimes.filter((o) => o.status === "pending").length}
+          color="amber"
+          watermarkIcon={Clock}
+        />
+        <PastelKpiCard
+          eyebrow="GIẢI TRÌNH"
+          label="Chờ phê duyệt"
+          value={adjustments.filter((a) => a.status === "pending").length}
+          color="blue"
+          watermarkIcon={FileCheck2}
+        />
+        <PastelKpiCard
+          eyebrow="LÀM ONLINE (WFH)"
+          label="Chờ phê duyệt"
+          value={wfhRows.filter((w) => w.status === "pending").length}
+          color="emerald"
+          watermarkIcon={Laptop}
+        />
+      </div>
+
       <div
         role="tablist"
         aria-label="Loại yêu cầu phê duyệt"
-        className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5"
+        className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/80 bg-white p-1.5"
       >
         {[
           {
@@ -323,10 +355,10 @@ export default function AdminApprovalsPage() {
               role="tab"
               aria-selected={active}
               onClick={() => setTab(item.id)}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors ${
                 active
-                  ? "bg-[#dc2626] text-white"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  ? "bg-[#d71920] text-white"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               }`}
             >
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />

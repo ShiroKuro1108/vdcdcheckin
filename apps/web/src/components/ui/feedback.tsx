@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { isValidElement, type ComponentType, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, Info, Loader2, X } from "lucide-react";
 import { Button } from "./button";
 
@@ -100,7 +100,7 @@ export function LoadingState({ label = "Đang tải dữ liệu..." }: { label?:
       aria-live="polite"
       className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-6 py-12 text-center"
     >
-      <Loader2 className="h-6 w-6 animate-spin text-[#dc2626]" aria-hidden="true" />
+      <Loader2 className="h-6 w-6 animate-spin text-[#d71920]" aria-hidden="true" />
       <p className="mt-2.5 text-sm font-medium text-slate-600">{label}</p>
     </div>
   );
@@ -112,14 +112,21 @@ export function EmptyState({
   description,
   action,
 }: {
-  icon?: ReactNode;
+  icon?: ReactNode | ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   title: string;
   description?: string;
   action?: ReactNode;
 }) {
+  const IconComp = typeof icon === "function" ? icon : null;
+  const iconNode =
+    IconComp !== null ? (
+      <IconComp className="mx-auto h-7 w-7" aria-hidden />
+    ) : isValidElement(icon) ? (
+      icon
+    ) : null;
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
-      {icon && <div className="mb-3 text-slate-400">{icon}</div>}
+      {iconNode && <div className="mb-3 text-slate-400">{iconNode}</div>}
       <p className="text-sm font-semibold text-slate-800">{title}</p>
       {description && (
         <p className="mt-1 max-w-sm text-xs leading-5 text-slate-500">{description}</p>

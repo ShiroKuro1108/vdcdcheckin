@@ -110,12 +110,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         : "Phạm vi quản lý";
 
   return (
-    <div className="flex min-h-dvh bg-[#f8fafc]">
+    <div className="flex min-h-dvh bg-[#f8f9fb]">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
-        <div className="border-b border-slate-200 px-5 py-4">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white lg:flex">
+        <div className="border-b border-slate-100 px-5 py-4">
           <div className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#dc2626]" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#d71920]" aria-hidden="true" />
             <p className="text-sm font-bold tracking-tight text-slate-900">
               Quản trị Chấm công
             </p>
@@ -127,9 +127,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {session.profile?.role === "superadmin" && (
             <Link
               href="/superadmin"
-              className="mb-3 flex min-h-10 items-center gap-2.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              className="mb-3 flex min-h-10 items-center gap-2.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
             >
-              <Crown className="h-4 w-4 shrink-0 text-[#dc2626]" aria-hidden="true" />
+              <Crown className="h-4 w-4 shrink-0 text-[#d71920]" aria-hidden="true" />
               <span>Quay lại Superadmin</span>
             </Link>
           )}
@@ -144,10 +144,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-10 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                className={`flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
                   active
-                    ? "bg-red-50 font-semibold text-[#dc2626]"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    ? "bg-[#fef2f2] font-semibold text-[#d71920]"
+                    : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -157,7 +157,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="space-y-3 border-t border-slate-200 p-4">
+        <div className="space-y-2.5 border-t border-slate-100 p-4">
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold text-slate-900">
               {session.employee?.full_name || session.profile?.email}
@@ -168,26 +168,26 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex gap-2">
             <Link
-              href="/"
-              className="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Trang chủ
-            </Link>
-            <Link
               href="/m"
-              className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-9 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              Nhân viên
+              Cổng Nhân viên
             </Link>
             <button
               type="button"
               onClick={() => logoutConfirmRef.current?.showModal()}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
               aria-label="Đăng xuất"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
+          <Link
+            href="/"
+            className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#d71920] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#b91c1c]"
+          >
+            ← Quay lại
+          </Link>
         </div>
       </aside>
 

@@ -2,7 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatVietnamDateTime, type AttendanceRecord } from "@chamcong/shared";
-import { Clock, FileEdit, Image as ImageIcon, MapPin, Pencil } from "lucide-react";
+import {
+  Calendar,
+  CalendarDays,
+  Clock,
+  Coffee,
+  FileEdit,
+  Image as ImageIcon,
+  List,
+  MapPin,
+  Pencil,
+} from "lucide-react";
 import { MobileShell } from "@/components/mobile/mobile-shell";
 import {
   AlertBanner,
@@ -12,10 +22,10 @@ import {
   Input,
   LoadingState,
   Modal,
+  PastelKpiCard,
   PunctualityBadge,
   RequestStatusBadge,
   Select,
-  StatTile,
   Surface,
   Textarea,
 } from "@/components/ui";
@@ -48,20 +58,70 @@ const MODE_LABELS: Record<string, string> = {
   wfh: "WFH",
 };
 
-function monthDateBounds(monthStr: string): { from: string; to: string } {
+function monthDateBounds(monthStr: string): { from: string; to: string; year: number; month: number } {
   const [yStr = "2026", mStr = "12"] = monthStr.split("-");
-  const y = Number(yStr);
-  const m = Number(mStr);
-  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const year = Number(yStr);
+  const month = Number(mStr);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return {
     from: `${monthStr}-01`,
     to: `${monthStr}-${String(lastDay).padStart(2, "0")}`,
+    year,
+    month,
   };
+}
+
+function buildScheduleCells(year: number, month: number) {
+  const firstDay = new Date(Date.UTC(year, month - 1, 1, 5, 0, 0));
+  const daysInMonth = new Date(Date.UTC(year, month, 0, 5, 0, 0)).getUTCDate();
+  const mondayOffset = (firstDay.getUTCDay() + 6) % 7;
+
+  const cells: Array<{
+    iso: string;
+    dayNum: number;
+    inMonth: boolean;
+    dayOfWeek: number; // 0 Sun .. 6 Sat
+  }> = [];
+
+  for (let i = -mondayOffset; i < daysInMonth; i++) {
+    const dt = new Date(Date.UTC(year, month - 1, 1 + i, 5, 0, 0));
+    cells.push({
+      iso: dt.toISOString().slice(0, 10),
+      dayNum: dt.getUTCDate(),
+      inMonth: i >= 0,
+      dayOfWeek: dt.getUTCDay(),
+    });
+  }
+
+  while (cells.length % 7 !== 0) {
+    const last = cells[cells.length - 1];
+    if (!last) break;
+    const [y = 2026, m = 1, d = 1] = last.iso.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + 1, 5, 0, 0));
+    cells.push({
+      iso: dt.toISOString().slice(0, 10),
+      dayNum: dt.getUTCDate(),
+      inMonth: false,
+      dayOfWeek: dt.getUTCDay(),
+    });
+  }
+
+  return cells;
+}
+
+function formatHm(iso: string | null | undefined) {
+  if (!iso) return "--:--";
+  return new Date(iso).toLocaleTimeString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export default function MobileHistoryPage() {
   const session = useMobileSession();
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
   const [records, setRecords] = useState<HistoryRecord[]>([]);
   const [adjustments, setAdjustments] = useState<AdjustmentItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,46 +139,40 @@ export default function MobileHistoryPage() {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const loadData = useCallback(async (targetMonth: string = month) => {
-    setLoading(true);
-    try {
-      const { from, to } = monthDateBounds(targetMonth);
-      const [hRes, aRes] = await Promise.all([
-        fetch(`/api/v1/attendance/history?from=${from}&to=${to}&page=1&pageSize=100`),
-        fetch("/api/v1/attendance/adjustments"),
-      ]);
-      if (hRes.ok) {
-        const hJson = (await hRes.json()) as { items?: HistoryRecord[] };
-        setRecords(hJson.items ?? []);
-      }
-      if (aRes.ok) {
-        const aJson = (await aRes.json()) as { items?: AdjustmentItem[] };
-        setAdjustments(aJson.items ?? []);
-      }
-    } finally {
-      setLoading(false);
+  const fetchHistorySnapshot = useCallback(async (targetMonth: string) => {
+    const { from, to } = monthDateBounds(targetMonth);
+    const [hRes, aRes] = await Promise.all([
+      fetch(`/api/v1/attendance/history?from=${from}&to=${to}&page=1&pageSize=100`),
+      fetch("/api/v1/attendance/adjustments"),
+    ]);
+    if (hRes.ok) {
+      const hJson = (await hRes.json()) as { items?: HistoryRecord[] };
+      setRecords(hJson.items ?? []);
     }
-  }, [month]);
+    if (aRes.ok) {
+      const aJson = (await aRes.json()) as { items?: AdjustmentItem[] };
+      setAdjustments(aJson.items ?? []);
+    }
+  }, []);
+
+  const loadData = useCallback(
+    async (targetMonth: string = month) => {
+      setLoading(true);
+      try {
+        await fetchHistorySnapshot(targetMonth);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [month, fetchHistorySnapshot],
+  );
 
   useEffect(() => {
     let active = true;
     async function init() {
       if (!session.employee) return;
       try {
-        const { from, to } = monthDateBounds(month);
-        const [hRes, aRes] = await Promise.all([
-          fetch(`/api/v1/attendance/history?from=${from}&to=${to}&page=1&pageSize=100`),
-          fetch("/api/v1/attendance/adjustments"),
-        ]);
-        if (!active) return;
-        if (hRes.ok) {
-          const hJson = (await hRes.json()) as { items?: HistoryRecord[] };
-          setRecords(hJson.items ?? []);
-        }
-        if (aRes.ok) {
-          const aJson = (await aRes.json()) as { items?: AdjustmentItem[] };
-          setAdjustments(aJson.items ?? []);
-        }
+        await fetchHistorySnapshot(month);
       } finally {
         if (active) setLoading(false);
       }
@@ -127,17 +181,28 @@ export default function MobileHistoryPage() {
     return () => {
       active = false;
     };
-  }, [session.employee, month]);
+  }, [session.employee, month, fetchHistorySnapshot]);
 
-  const monthlyStats = useMemo(() => {
+  const { year, month: monthNum } = useMemo(() => monthDateBounds(month), [month]);
+  const calendarCells = useMemo(() => buildScheduleCells(year, monthNum), [year, monthNum]);
+
+  const scheduleStats = useMemo(() => {
+    const monthCells = calendarCells.filter((c) => c.inMonth);
+    const sundayCount = monthCells.filter((c) => c.dayOfWeek === 0).length;
+    const workingDaysCount = monthCells.length - sundayCount;
     const valid = records.filter((r) => r.approval_status !== "rejected");
     const totalCredits = valid.reduce((sum, r) => sum + Number(r.day_credit ?? 0), 0);
-    const fullDays = valid.filter((r) => Number(r.day_credit ?? 0) >= 1).length;
-    const lateDays = valid.filter(
-      (r) => r.late_minutes > 0 || r.day_status === "late",
-    ).length;
-    const totalLateMins = valid.reduce((sum, r) => sum + Number(r.late_minutes ?? 0), 0);
-    return { totalCredits, fullDays, lateDays, totalLateMins };
+    return {
+      workingDaysCount,
+      sundayCount,
+      totalCredits: Math.round(totalCredits * 10) / 10,
+    };
+  }, [calendarCells, records]);
+
+  const recordMap = useMemo(() => {
+    const map = new Map<string, HistoryRecord>();
+    for (const r of records) map.set(r.work_date, r);
+    return map;
   }, [records]);
 
   async function handleSubmitAdjustment(event: React.FormEvent<HTMLFormElement>) {
@@ -174,14 +239,19 @@ export default function MobileHistoryPage() {
     <MobileShell
       employeeName={session.employee?.full_name}
       employeeCode={session.employee?.employee_code}
+      breadcrumb="Chấm công / Lịch làm việc"
+      activeSubTab="history"
     >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="space-y-5">
+        {/* Top Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-base font-bold text-slate-900">
-              Thống kê &amp; Lịch sử công
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 lg:text-2xl">
+              Lịch làm việc &amp; Thống kê công
             </h1>
-            <p className="text-xs text-slate-500">Tổng hợp công tháng và giải trình</p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Theo dõi lịch làm việc theo tháng, bản ghi chấm công và yêu cầu bổ sung công
+            </p>
           </div>
           <Button
             variant="primary"
@@ -196,155 +266,267 @@ export default function MobileHistoryPage() {
             }}
           >
             <FileEdit className="h-4 w-4" aria-hidden="true" />
-            Bổ sung / Giải trình
+            Bổ sung công
           </Button>
         </div>
 
-        {/* Bộ lọc tháng */}
-        <Surface padding="sm" className="flex items-center justify-between gap-3">
-          <label htmlFor="hist-month" className="text-xs font-semibold text-slate-700">
-            Tháng thống kê
-          </label>
-          <Input
-            id="hist-month"
-            type="month"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="max-w-44"
+        {/* 3 Pastel KPI Cards matching Screenshot 3 */}
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+          <PastelKpiCard
+            eyebrow="TRONG KỲ"
+            label="Số ngày làm việc"
+            value={scheduleStats.workingDaysCount}
+            color="emerald"
+            watermarkIcon={CalendarDays}
           />
-        </Surface>
-
-        {/* Thống kê công theo tháng */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <StatTile label="Tổng ngày công" value={monthlyStats.totalCredits} />
-          <StatTile label="Ngày đủ công" value={monthlyStats.fullDays} tone="success" />
-          <StatTile
-            label="Số lần đi muộn"
-            value={monthlyStats.lateDays}
-            tone={monthlyStats.lateDays > 0 ? "danger" : "default"}
+          <PastelKpiCard
+            eyebrow="TRONG KỲ"
+            label="Số ngày nghỉ"
+            value={scheduleStats.sundayCount}
+            color="amber"
+            watermarkIcon={Coffee}
           />
-          <StatTile
-            label="Tổng phút đi muộn"
-            value={`${monthlyStats.totalLateMins}p`}
-            tone={monthlyStats.totalLateMins > 0 ? "warning" : "default"}
+          <PastelKpiCard
+            eyebrow="CÔNG GHI NHẬN"
+            label="Tổng ngày công thực tế"
+            value={scheduleStats.totalCredits}
+            color="sky"
+            watermarkIcon={Clock}
           />
         </div>
 
+        {/* Month & View Mode Controls matching Screenshot 3 */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <label htmlFor="month-picker" className="text-xs font-semibold text-slate-600">
+              Chọn tháng:
+            </label>
+            <Input
+              id="month-picker"
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              className="h-10 w-40 text-xs"
+            />
+          </div>
+
+          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("calendar")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                viewMode === "calendar"
+                  ? "border border-[#d71920]/40 bg-[#fef2f2] text-[#d71920]"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+              Lịch tháng
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                viewMode === "list"
+                  ? "border border-[#d71920]/40 bg-[#fef2f2] text-[#d71920]"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" aria-hidden="true" />
+              Danh sách ({records.length})
+            </button>
+          </div>
+        </div>
+
         {loading || session.loading ? (
-          <LoadingState label="Đang tải dữ liệu công tháng..." />
+          <LoadingState label="Đang tải lịch làm việc..." />
         ) : (
           <>
-            <section className="space-y-2.5">
-              <h2 className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                Nhật ký chấm công ({records.length})
-              </h2>
+            {/* Calendar Grid matching Screenshot 3 */}
+            {viewMode === "calendar" && (
+              <Surface padding="md" className="overflow-x-auto">
+                <div className="min-w-[640px]">
+                  <div className="grid grid-cols-7 gap-2 pb-2 text-right text-xs font-semibold text-slate-500">
+                    <span>T2</span>
+                    <span>T3</span>
+                    <span>T4</span>
+                    <span>T5</span>
+                    <span>T6</span>
+                    <span>T7</span>
+                    <span className="text-[#d71920]">CN</span>
+                  </div>
 
-              {records.length === 0 ? (
-                <EmptyState
-                  icon={<Clock className="h-7 w-7" aria-hidden="true" />}
-                  title="Chưa có dữ liệu chấm công trong tháng"
-                  description="Các lượt Check-in và Check-out trong tháng sẽ hiển thị tại đây."
-                />
-              ) : (
-                records.map((rec) => (
-                  <Surface key={rec.id} padding="sm" className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-tabular text-sm font-bold text-slate-900">
-                        {rec.work_date}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                          {MODE_LABELS[rec.check_in_mode] ?? rec.check_in_mode}
-                        </span>
-                        <RequestStatusBadge status={rec.approval_status} />
-                      </div>
-                    </div>
+                  <div className="grid grid-cols-7 gap-2">
+                    {calendarCells.map((cell) => {
+                      const rec = recordMap.get(cell.iso);
+                      const isSunday = cell.dayOfWeek === 0;
+                      const isSaturday = cell.dayOfWeek === 6;
 
-                    <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
-                      <div>
-                        <span className="text-[11px] text-slate-400">Vào ca</span>
-                        <p
-                          className={`font-mono-tabular font-semibold ${
-                            rec.late_minutes > 0 || rec.day_status === "late"
-                              ? "text-[#dc2626]"
-                              : "text-slate-900"
-                          }`}
-                        >
-                          {formatVietnamDateTime(new Date(rec.check_in_at)).slice(11)}
-                        </p>
-                      </div>
-                      <div>
-                        <span className="text-[11px] text-slate-400">Ra ca</span>
-                        <p className="font-mono-tabular font-semibold text-slate-900">
-                          {rec.check_out_at
-                            ? formatVietnamDateTime(new Date(rec.check_out_at)).slice(11)
-                            : "Chưa Check-out"}
-                        </p>
-                      </div>
-                    </div>
+                      if (!cell.inMonth) {
+                        return (
+                          <div
+                            key={cell.iso}
+                            className="min-h-24 rounded-xl border border-slate-100 bg-slate-50/40 p-2 text-right text-xs text-slate-300"
+                          >
+                            {String(cell.dayNum).padStart(2, "0")}
+                          </div>
+                        );
+                      }
 
-                    {rec.check_in_address && (
-                      <p className="flex items-start gap-1.5 text-[11px] text-slate-500">
-                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
-                        <span>{rec.check_in_address}</span>
-                      </p>
-                    )}
-
-                    <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="text-slate-600">
-                          Công: <strong className="tabular-nums text-slate-900">{rec.day_credit}</strong>
-                        </span>
-                        <PunctualityBadge
-                          lateMinutes={rec.late_minutes}
-                          dayStatus={rec.day_status}
-                        />
-                      </div>
-
-                      {rec.check_in_photo_url && (
+                      return (
                         <button
+                          key={cell.iso}
                           type="button"
                           onClick={() => {
-                            setSelectedRecord(rec);
-                            photoDialogRef.current?.showModal();
+                            if (rec) {
+                              setSelectedRecord(rec);
+                              photoDialogRef.current?.showModal();
+                            }
                           }}
-                          className="inline-flex min-h-9 items-center gap-1 font-semibold text-slate-700 hover:text-[#dc2626] hover:underline"
+                          className={`relative flex min-h-24 flex-col justify-between rounded-xl border p-2.5 text-left transition-colors ${
+                            isSunday && !rec
+                              ? "border-rose-200 border-l-4 border-l-orange-500 bg-rose-50/60"
+                              : "border-slate-200/80 border-l-4 border-l-emerald-500 bg-white hover:bg-slate-50/70"
+                          }`}
                         >
-                          <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                          Xem ảnh
-                        </button>
-                      )}
-                    </div>
-                  </Surface>
-                ))
-              )}
-            </section>
+                          <div className="flex w-full items-start justify-between gap-1">
+                            <div>
+                              <p
+                                className={`text-xs font-bold ${
+                                  isSunday && !rec ? "text-[#d71920]" : "text-emerald-700"
+                                }`}
+                              >
+                                {isSunday && !rec ? "Nghỉ" : "Làm việc"}
+                              </p>
+                              {isSaturday && !rec && (
+                                <p className="mt-0.5 text-[10px] text-emerald-600">Làm T7 theo ca</p>
+                              )}
+                              {isSunday && !rec && (
+                                <p className="mt-0.5 text-[10px] text-[#d71920]">Nghỉ CN theo lịch</p>
+                              )}
+                            </div>
+                            <span className="font-mono-tabular text-xs font-semibold text-slate-400">
+                              {String(cell.dayNum).padStart(2, "0")}
+                            </span>
+                          </div>
 
-            {/* Yêu cầu giải trình / bổ sung công */}
-            <section className="space-y-2.5">
-              <h2 className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                Yêu cầu bổ sung / Giải trình ({adjustments.length})
-              </h2>
-              {adjustments.length === 0 ? (
-                <EmptyState
-                  title="Chưa có yêu cầu bổ sung công"
-                  description="Nếu quên Check-in/Check-out hoặc lệch GPS, nhấn nút Bổ sung / Giải trình ở trên."
-                />
-              ) : (
-                adjustments.map((adj) => (
-                  <Surface key={adj.id} padding="sm" className="space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-tabular font-bold text-slate-900">
-                        {adj.work_date} · {ADJ_TYPE_LABELS[adj.adjustment_type] ?? adj.adjustment_type}
-                      </span>
+                          {rec && (
+                            <div className="mt-2 space-y-0.5 border-t border-slate-100 pt-1.5 text-[11px]">
+                              <p className="font-mono-tabular font-semibold text-slate-800">
+                                {formatHm(rec.check_in_at)} → {formatHm(rec.check_out_at)}
+                              </p>
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-[10px] text-slate-500">
+                                  Công {rec.day_credit}
+                                </span>
+                                {rec.late_minutes > 0 && (
+                                  <span className="text-[10px] font-semibold text-[#d71920]">
+                                    Muộn {rec.late_minutes}p
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </Surface>
+            )}
+
+            {/* List View */}
+            {viewMode === "list" && (
+              <div className="space-y-2.5">
+                {records.length === 0 ? (
+                  <Surface padding="lg">
+                    <EmptyState
+                      icon={Clock}
+                      title="Chưa có dữ liệu chấm công"
+                      description="Không có lượt chấm công nào trong tháng đã chọn."
+                    />
+                  </Surface>
+                ) : (
+                  records.map((rec) => (
+                    <Surface key={rec.id} padding="md" className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono-tabular text-xs font-bold text-slate-900">
+                            {rec.work_date}
+                          </span>
+                          <PunctualityBadge
+                            lateMinutes={rec.late_minutes}
+                            dayStatus={rec.day_status}
+                          />
+                        </div>
+                        <span className="text-xs font-semibold text-slate-600">
+                          {MODE_LABELS[rec.check_in_mode] ?? rec.check_in_mode}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                        <span>
+                          Vào:{" "}
+                          <strong className="font-mono-tabular text-slate-900">
+                            {formatVietnamDateTime(new Date(rec.check_in_at)).slice(0, 5)}
+                          </strong>
+                          {" · "}
+                          Ra:{" "}
+                          <strong className="font-mono-tabular text-slate-900">
+                            {rec.check_out_at
+                              ? formatVietnamDateTime(new Date(rec.check_out_at)).slice(0, 5)
+                              : "Chưa Check-out"}
+                          </strong>
+                        </span>
+                        <span className="font-mono-tabular font-semibold text-slate-900">
+                          {rec.day_credit} công
+                        </span>
+                      </div>
+
+                      {rec.check_in_address && (
+                        <p className="flex items-start gap-1.5 text-[11px] text-slate-500">
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span>{rec.check_in_address}</span>
+                        </p>
+                      )}
+
+                      {(rec.check_in_photo_url || rec.check_out_photo_url) && (
+                        <div className="pt-1">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => {
+                              setSelectedRecord(rec);
+                              photoDialogRef.current?.showModal();
+                            }}
+                          >
+                            <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                            Xem ảnh chấm công
+                          </Button>
+                        </div>
+                      )}
+                    </Surface>
+                  ))
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Adjustments List */}
+        {adjustments.length > 0 && (
+          <div className="space-y-2.5 pt-2">
+            <h2 className="text-sm font-bold text-slate-900">Yêu cầu bổ sung công gần đây</h2>
+            <div className="grid gap-2.5 lg:grid-cols-2">
+              {adjustments.map((adj) => (
+                <Surface key={adj.id} padding="md" className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900">
+                      {adj.work_date} · {ADJ_TYPE_LABELS[adj.adjustment_type] ?? adj.adjustment_type}
+                    </span>
+                    <div className="flex items-center gap-1.5">
                       <RequestStatusBadge status={adj.status} />
-                    </div>
-                    <p className="text-slate-600">{adj.reason}</p>
-                    {adj.review_note && (
-                      <p className="text-[11px] text-slate-500">Phản hồi HR: {adj.review_note}</p>
-                    )}
-                    {adj.status === "pending" && (
-                      <div className="pt-1">
+                      {adj.status === "pending" && (
                         <button
                           type="button"
                           onClick={() => {
@@ -361,64 +543,93 @@ export default function MobileHistoryPage() {
                             setMessage(null);
                             adjDialogRef.current?.showModal();
                           }}
-                          className="inline-flex min-h-9 items-center gap-1 font-semibold text-sky-700 hover:underline"
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                         >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                          Chỉnh sửa yêu cầu
+                          <Pencil className="h-3 w-3" aria-hidden="true" />
+                          Sửa
                         </button>
-                      </div>
-                    )}
-                  </Surface>
-                ))
-              )}
-            </section>
-          </>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-600">{adj.reason}</p>
+                  {adj.review_note && (
+                    <p className="text-[11px] text-slate-500">Ghi chú HR: {adj.review_note}</p>
+                  )}
+                </Surface>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 
+      {/* Modal xem ảnh chấm công */}
       <Modal
         dialogRef={photoDialogRef}
-        titleId="photo-dialog-title"
-        title={`Ảnh chấm công · ${selectedRecord?.work_date ?? ""}`}
-        maxWidth="max-w-sm"
+        titleId="history-photo-modal-title"
+        title={`Chi tiết ngày ${selectedRecord?.work_date ?? ""}`}
+        onClose={() => photoDialogRef.current?.close()}
+        maxWidth="max-w-lg"
       >
-        {selectedRecord?.check_in_photo_url && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={selectedRecord.check_in_photo_url}
-            alt="Ảnh chấm công có đóng dấu GPS"
-            className="w-full rounded-lg border border-slate-200 object-contain"
-          />
-        )}
         {selectedRecord && (
-          <div className="mt-3 space-y-1 text-xs text-slate-600">
-            <p className="font-mono-tabular">
-              GPS: {selectedRecord.check_in_lat.toFixed(6)},{" "}
-              {selectedRecord.check_in_lng.toFixed(6)}
-            </p>
-            <div className="pt-1">
-              <RequestStatusBadge status={selectedRecord.approval_status} />
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs">
+              <span>
+                Vào: <strong className="font-mono-tabular">{formatHm(selectedRecord.check_in_at)}</strong>
+                {" · "}
+                Ra: <strong className="font-mono-tabular">{formatHm(selectedRecord.check_out_at)}</strong>
+              </span>
+              <PunctualityBadge
+                lateMinutes={selectedRecord.late_minutes}
+                dayStatus={selectedRecord.day_status}
+              />
             </div>
+            {selectedRecord.check_in_photo_url ? (
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-slate-700">Ảnh Check-in</p>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={selectedRecord.check_in_photo_url}
+                  alt="Ảnh Check-in đóng dấu GPS"
+                  className="w-full rounded-xl border border-slate-200"
+                />
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">Không có ảnh Check-in.</p>
+            )}
+            {selectedRecord.check_out_photo_url && (
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-slate-700">Ảnh Check-out</p>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={selectedRecord.check_out_photo_url}
+                  alt="Ảnh Check-out"
+                  className="w-full rounded-xl border border-slate-200"
+                />
+              </div>
+            )}
           </div>
         )}
       </Modal>
 
+      {/* Modal gửi / sửa yêu cầu bổ sung công */}
       <Modal
         dialogRef={adjDialogRef}
-        titleId="adj-dialog-title"
-        title={editingAdjId ? "Chỉnh sửa yêu cầu bổ sung công" : "Gửi yêu cầu bổ sung công"}
-        subtitle="Yêu cầu sẽ được gửi tới quản lý và HR phê duyệt."
-        maxWidth="max-w-sm"
+        titleId="adj-modal-title"
+        title={editingAdjId ? "Chỉnh sửa yêu cầu bổ sung công" : "Yêu cầu bổ sung / chỉnh sửa công"}
+        subtitle="HR sẽ xem xét và phản hồi trực tiếp trên yêu cầu của bạn."
+        onClose={() => adjDialogRef.current?.close()}
       >
         <form onSubmit={handleSubmitAdjustment} className="space-y-4">
+          {message && <AlertBanner tone="error" message={message} />}
+
           <FormField htmlFor="adj-date" label="Ngày làm việc" required>
             <Input
               id="adj-date"
               type="date"
               touch
-              required
               value={workDate}
               onChange={(e) => setWorkDate(e.target.value)}
+              required
             />
           </FormField>
 
@@ -447,27 +658,24 @@ export default function MobileHistoryPage() {
           <FormField htmlFor="adj-reason" label="Lý do chi tiết" required>
             <Textarea
               id="adj-reason"
-              required
-              minLength={5}
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Ghi rõ giờ vào/ra thực tế hoặc lý do phát sinh..."
+              placeholder="Mô tả lý do cần bổ sung công..."
+              required
             />
           </FormField>
 
-          {message && <AlertBanner tone="error" message={message} />}
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="secondary" onClick={() => adjDialogRef.current?.close()}>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => adjDialogRef.current?.close()}
+            >
               Hủy
             </Button>
             <Button type="submit" variant="primary" loading={submitting}>
-              {submitting
-                ? "Đang lưu..."
-                : editingAdjId
-                  ? "Lưu cập nhật"
-                  : "Gửi yêu cầu"}
+              {editingAdjId ? "Lưu thay đổi" : "Gửi yêu cầu"}
             </Button>
           </div>
         </form>

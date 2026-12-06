@@ -2,21 +2,17 @@
 
 :root {
   color-scheme: light;
-  --brand: #dc2626;
+  --brand: #d71920;
   --brand-hover: #b91c1c;
   --brand-subtle: #fef2f2;
-  --canvas: #f8fafc;
+  --canvas: #f8f9fb;
   --surface: #ffffff;
   --surface-subtle: #f1f5f9;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --ink: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
-  --success: #047857;
-  --warning: #b45309;
-  --info: #0369a1;
-  --danger: #b91c1c;
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+  --ink: #111827;
+  --ink-secondary: #4b5563;
+  --ink-muted: #6b7280;
 }
 
 html,
@@ -36,13 +32,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Accessible keyboard focus ring across all interactive elements */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 
-/* Native <dialog> scroll containment & flat enterprise scrim (no heavy blur) */
 dialog:modal {
   overscroll-behavior: contain;
 }

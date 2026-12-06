@@ -10,7 +10,7 @@ export default function MobileRootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-md border-x border-slate-200/80 bg-[#f8fafc]">
+    <div className="min-h-dvh w-full bg-[#f8f9fb]">
       {children}
     </div>
   );

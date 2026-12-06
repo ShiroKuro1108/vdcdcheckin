@@ -22,9 +22,9 @@ import {
   EmptyState,
   LoadingState,
   PageHeader,
+  PastelKpiCard,
   PunctualityBadge,
   RequestStatusBadge,
-  StatTile,
   Surface,
 } from "@/components/ui";
 
@@ -168,45 +168,53 @@ export default function AdminDashboardPage() {
       />
 
       <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-        <StatTile
-          label="Nhân sự đang hoạt động"
+        <PastelKpiCard
+          eyebrow="NHÂN SỰ ĐANG LÀM VIỆC"
+          label={`${todayRecords.length} người đã điểm danh hôm nay`}
           value={totalEmployees}
-          subtext={`${todayRecords.length} người đã điểm danh hôm nay`}
-          icon={<Users className="h-4 w-4" aria-hidden="true" />}
+          unit="người"
+          color="blue"
+          watermarkIcon={Users}
         />
-        <StatTile
-          label="Tại chi nhánh"
+        <PastelKpiCard
+          eyebrow="TẠI CHI NHÁNH"
+          label="Chấm công hợp lệ trong bán kính"
           value={branchCount}
-          subtext="Chấm công hợp lệ trong bán kính"
-          tone="success"
-          icon={<Building2 className="h-4 w-4" aria-hidden="true" />}
+          unit="lượt"
+          color="emerald"
+          watermarkIcon={Building2}
         />
-        <StatTile
-          label="Tác nghiệp hiện trường"
+        <PastelKpiCard
+          eyebrow="TÁC NGHIỆP HIỆN TRƯỜNG"
+          label="Kèm tọa độ GPS và ảnh thực địa"
           value={fieldCount}
-          subtext="Kèm tọa độ GPS và ảnh thực địa"
-          tone="info"
-          icon={<Compass className="h-4 w-4" aria-hidden="true" />}
+          unit="lượt"
+          color="sky"
+          watermarkIcon={Compass}
         />
-        <StatTile
-          label="Làm việc từ xa (WFH)"
+        <PastelKpiCard
+          eyebrow="LÀM VIỆC TỪ XA (WFH)"
+          label="Làm việc trực tuyến ngoài văn phòng"
           value={wfhCount}
-          subtext="Làm việc trực tuyến ngoài văn phòng"
-          icon={<Laptop className="h-4 w-4" aria-hidden="true" />}
+          unit="lượt"
+          color="violet"
+          watermarkIcon={Laptop}
         />
-        <StatTile
-          label="Đi muộn hôm nay"
+        <PastelKpiCard
+          eyebrow="ĐI MUỘN HÔM NAY"
+          label="Vượt thời gian ân hạn của ca"
           value={lateCount}
-          tone={lateCount > 0 ? "danger" : "default"}
-          subtext="Vượt thời gian ân hạn của ca"
-          icon={<ClockAlert className="h-4 w-4" aria-hidden="true" />}
+          unit="lượt"
+          color={lateCount > 0 ? "red" : "blue"}
+          watermarkIcon={ClockAlert}
         />
-        <StatTile
-          label="Yêu cầu chờ phê duyệt"
+        <PastelKpiCard
+          eyebrow="CHỜ PHÊ DUYỆT"
+          label={`${pendingLeaves} nghỉ phép · ${pendingOvertimes} OT · ${pendingAdjustments} giải trình`}
           value={totalPending}
-          tone={totalPending > 0 ? "warning" : "default"}
-          subtext={`${pendingLeaves} nghỉ phép · ${pendingOvertimes} OT · ${pendingAdjustments} giải trình`}
-          icon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+          unit="đơn"
+          color={totalPending > 0 ? "amber" : "emerald"}
+          watermarkIcon={CheckCircle2}
         />
       </div>
 

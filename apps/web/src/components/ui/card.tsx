@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { isValidElement, type ComponentType, type ReactNode } from "react";
 
 export function Surface({
   children,
@@ -19,7 +19,7 @@ export function Surface({
           : "p-4 sm:p-5";
   return (
     <div
-      className={`rounded-xl border border-slate-200 bg-white shadow-xs ${padClass} ${className}`}
+      className={`rounded-2xl border border-slate-200/80 bg-white shadow-xs ${padClass} ${className}`}
     >
       {children}
     </div>
@@ -38,7 +38,7 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+        <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
           {title}
         </h2>
         {subtitle && (
@@ -48,6 +48,119 @@ export function PageHeader({
         )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export type PastelKpiColor = "blue" | "amber" | "red" | "emerald" | "violet" | "sky";
+
+const PASTEL_KPI_STYLES: Record<
+  PastelKpiColor,
+  {
+    bg: string;
+    valueColor: string;
+    barColor: string;
+    watermarkColor: string;
+  }
+> = {
+  blue: {
+    bg: "bg-[#eef2ff]",
+    valueColor: "text-[#3730a3]",
+    barColor: "bg-[#3b82f6]",
+    watermarkColor: "text-indigo-200/80",
+  },
+  sky: {
+    bg: "bg-[#eff6ff]",
+    valueColor: "text-[#0284c7]",
+    barColor: "bg-[#0ea5e9]",
+    watermarkColor: "text-sky-200/80",
+  },
+  amber: {
+    bg: "bg-[#fefce8]",
+    valueColor: "text-[#d97706]",
+    barColor: "bg-[#f59e0b]",
+    watermarkColor: "text-amber-200/80",
+  },
+  red: {
+    bg: "bg-[#fef2f2]",
+    valueColor: "text-[#dc2626]",
+    barColor: "bg-[#ef4444]",
+    watermarkColor: "text-red-200/80",
+  },
+  emerald: {
+    bg: "bg-[#ecfdf5]",
+    valueColor: "text-[#059669]",
+    barColor: "bg-[#10b981]",
+    watermarkColor: "text-emerald-200/80",
+  },
+  violet: {
+    bg: "bg-[#f5f3ff]",
+    valueColor: "text-[#6d28d9]",
+    barColor: "bg-[#7c3aed]",
+    watermarkColor: "text-violet-200/80",
+  },
+};
+
+export function PastelKpiCard({
+  eyebrow,
+  label,
+  value,
+  unit,
+  color = "blue",
+  watermarkIcon,
+  progressPercent,
+}: {
+  eyebrow?: string;
+  label: string;
+  value: string | number;
+  unit?: string;
+  color?: PastelKpiColor;
+  watermarkIcon?: ReactNode | ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  progressPercent?: number;
+}) {
+  const s = PASTEL_KPI_STYLES[color];
+  const WatermarkComp =
+    typeof watermarkIcon === "function" ? watermarkIcon : null;
+  const watermarkNode =
+    WatermarkComp !== null ? (
+      <WatermarkComp className="h-16 w-16" aria-hidden />
+    ) : isValidElement(watermarkIcon) ? (
+      watermarkIcon
+    ) : null;
+  return (
+    <div
+      className={`relative overflow-hidden rounded-2xl ${s.bg} px-4 py-3.5 transition-colors`}
+    >
+      {watermarkNode && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -right-2 -bottom-2 h-16 w-16 opacity-80 ${s.watermarkColor}`}
+        >
+          {watermarkNode}
+        </div>
+      )}
+      <div className="relative z-10">
+        {eyebrow && (
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            {eyebrow}
+          </p>
+        )}
+        <p className="mt-0.5 text-xs font-medium text-slate-700">{label}</p>
+        <div className="mt-2 flex items-baseline gap-1.5">
+          <span className={`text-2xl font-extrabold tracking-tight tabular-nums ${s.valueColor}`}>
+            {value}
+          </span>
+          {unit && <span className="text-xs font-medium text-slate-600">{unit}</span>}
+        </div>
+        {typeof progressPercent === "number" && (
+          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/70">
+            <div
+              className={`h-full rounded-full ${s.barColor}`}
+              style={{ width: `${Math.max(0, Math.min(100, progressPercent))}%` }}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -65,27 +178,20 @@ export function StatTile({
   icon?: ReactNode;
   tone?: "default" | "success" | "warning" | "danger" | "info";
 }) {
-  const valueColor =
-    tone === "success"
-      ? "text-emerald-700"
-      : tone === "warning"
-        ? "text-amber-700"
-        : tone === "danger"
-          ? "text-red-700"
-          : tone === "info"
-            ? "text-sky-700"
-            : "text-slate-900";
-
+  const colorMap: Record<string, PastelKpiColor> = {
+    default: "blue",
+    success: "emerald",
+    warning: "amber",
+    danger: "red",
+    info: "sky",
+  };
   return (
-    <Surface padding="sm" className="flex flex-col justify-between">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-500">{label}</span>
-        {icon && <span className="text-slate-400">{icon}</span>}
-      </div>
-      <p className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${valueColor}`}>
-        {value}
-      </p>
-      {subtext && <p className="mt-1 text-[11px] text-slate-500">{subtext}</p>}
-    </Surface>
+    <PastelKpiCard
+      eyebrow={subtext}
+      label={label}
+      value={value}
+      color={colorMap[tone] ?? "blue"}
+      watermarkIcon={icon}
+    />
   );
 }
