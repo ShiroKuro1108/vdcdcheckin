@@ -10,6 +10,9 @@ const BRANCH_C_FORBIDDEN = "550e8400-e29b-41d4-a716-446655440103";
 const DEPT_A = "550e8400-e29b-41d4-a716-446655440201";
 
 let insertedAllowedBranches: Array<{ employee_id: string; branch_id: string }> = [];
+let mockEmploymentStatus = "active";
+let lastProfileUpdate: Record<string, unknown> | null = null;
+const mockSignOut = vi.fn(async () => ({}));
 
 const adminCtx: AuthContext = {
   userId: ADMIN_USER_ID,
@@ -29,9 +32,14 @@ function makeTableBuilder(table: string) {
   const builder: Record<string, unknown> = {
     select: () => builder,
     eq: () => builder,
-    update: () => ({
-      eq: async () => ({ error: null }),
-    }),
+    update: (patch: Record<string, unknown>) => {
+      if (table === "user_profiles") {
+        lastProfileUpdate = patch;
+      }
+      return {
+        eq: async () => ({ error: null }),
+      };
+    },
     upsert: async () => ({ error: null }),
     delete: () => ({
       eq: async () => ({ error: null }),
@@ -50,6 +58,7 @@ function makeTableBuilder(table: string) {
             user_id: EMP_USER_ID,
             primary_branch_id: BRANCH_A,
             department_id: DEPT_A,
+            employment_status: mockEmploymentStatus,
             user_profiles: { role: "employee" },
           },
           error: null,
@@ -88,7 +97,7 @@ vi.mock("@/lib/audit/logger", () => ({
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => makeTableBuilder(table),
-    auth: { admin: { signOut: vi.fn(async () => ({})) } },
+    auth: { admin: { signOut: mockSignOut } },
   }),
 }));
 
@@ -97,6 +106,9 @@ import { PATCH as patchEmployee } from "@/app/api/v1/admin/employees/route";
 describe("PATCH /api/v1/admin/employees branch scope preservation", () => {
   beforeEach(() => {
     insertedAllowedBranches = [];
+    mockEmploymentStatus = "active";
+    lastProfileUpdate = null;
+    mockSignOut.mockClear();
   });
 
   it("allows branch admin to edit employee when pre-assigned out-of-scope allowed branches exist and preserves them", async () => {
@@ -135,5 +147,39 @@ describe("PATCH /api/v1/admin/employees branch scope preservation", () => {
     );
 
     expect(res.status).toBe(403);
+  });
+
+  it("automatically locks user account when employment status is set to suspended or resigned", async () => {
+    const res = await patchEmployee(
+      new Request("http://localhost:3000/api/v1/admin/employees", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: EMP_ID,
+          employmentStatus: "suspended",
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(lastProfileUpdate).toEqual({ is_active: false });
+    expect(mockSignOut).toHaveBeenCalledWith(EMP_USER_ID);
+  });
+
+  it("blocks unlocking login account while employee remains suspended or resigned", async () => {
+    mockEmploymentStatus = "resigned";
+    const res = await patchEmployee(
+      new Request("http://localhost:3000/api/v1/admin/employees", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: EMP_ID,
+          isActiveAccount: true,
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    expect(lastProfileUpdate).toBeNull();
   });
 });

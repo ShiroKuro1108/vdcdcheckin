@@ -367,10 +367,27 @@ export async function PATCH(request: Request) {
       }
     }
 
-    if (current.user_id && (body.role !== undefined || body.isActiveAccount !== undefined)) {
+    const effectiveEmploymentStatus =
+      body.employmentStatus ?? (current.employment_status as string);
+    if (body.isActiveAccount === true && effectiveEmploymentStatus !== "active") {
+      throw new ApiError(
+        400,
+        "EMPLOYEE_NOT_ACTIVE",
+        "Nhân sự đang Tạm đình chỉ hoặc Đã nghỉ việc; vui lòng đổi trạng thái làm việc về 'Đang làm việc' trước khi mở khóa tài khoản.",
+      );
+    }
+
+    let syncedIsActive: boolean | undefined = body.isActiveAccount;
+    if (body.employmentStatus === "suspended" || body.employmentStatus === "resigned") {
+      syncedIsActive = false;
+    } else if (body.employmentStatus === "active" && body.isActiveAccount === undefined) {
+      syncedIsActive = true;
+    }
+
+    if (current.user_id && (body.role !== undefined || syncedIsActive !== undefined)) {
       const profilePatch: Record<string, unknown> = {};
       if (body.role !== undefined) profilePatch.role = body.role;
-      if (body.isActiveAccount !== undefined) profilePatch.is_active = body.isActiveAccount;
+      if (syncedIsActive !== undefined) profilePatch.is_active = syncedIsActive;
 
       const { error: profileErr } = await admin
         .from("user_profiles")
@@ -381,7 +398,7 @@ export async function PATCH(request: Request) {
         throw new ApiError(409, "PROFILE_UPDATE_FAILED", profileErr.message);
       }
 
-      if (body.isActiveAccount === false) {
+      if (syncedIsActive === false) {
         await admin.auth.admin.signOut(current.user_id);
       }
     }

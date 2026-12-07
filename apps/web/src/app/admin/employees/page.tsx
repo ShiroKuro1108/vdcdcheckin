@@ -96,9 +96,10 @@ export default function AdminEmployeesPage() {
   } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editErrorMsg, setEditErrorMsg] = useState<string | null>(null);
+  const [togglingKey, setTogglingKey] = useState<string | null>(null);
 
   async function reload() {
-    const res = await fetch("/api/v1/admin/employees");
+    const res = await fetch("/api/v1/admin/employees", { cache: "no-store" });
     if (res.ok) {
       const json = (await res.json()) as { items?: EmployeeRow[] };
       const list = json.items ?? [];
@@ -297,17 +298,51 @@ export default function AdminEmployeesPage() {
     field: "canFieldCheckIn" | "canWfhCheckIn" | "isActiveAccount",
     nextVal: boolean,
   ) {
-    const res = await fetch("/api/v1/admin/employees", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: emp.id, [field]: nextVal }),
-    });
-    if (!res.ok) {
-      const j = (await res.json()) as { error?: string };
-      setFeedback({ type: "err", text: j.error || "Cập nhật thất bại." });
+    const lockKey = `${emp.id}:${field}`;
+    if (togglingKey === lockKey) return;
+    if (field === "isActiveAccount" && nextVal && emp.employment_status !== "active") {
+      setFeedback({
+        type: "err",
+        text: "Nhân sự đang Tạm đình chỉ hoặc Đã nghỉ việc. Hãy bấm Sửa để đổi trạng thái về 'Đang làm việc' trước.",
+      });
       return;
     }
-    await reload();
+
+    setTogglingKey(lockKey);
+    const prevList = employees;
+    setEmployees((list) =>
+      list.map((row) => {
+        if (row.id !== emp.id) return row;
+        if (field === "canFieldCheckIn") return { ...row, can_field_check_in: nextVal };
+        if (field === "canWfhCheckIn") return { ...row, can_wfh_check_in: nextVal };
+        return {
+          ...row,
+          user_profiles: row.user_profiles
+            ? { ...row.user_profiles, is_active: nextVal }
+            : row.user_profiles,
+        };
+      }),
+    );
+
+    try {
+      const res = await fetch("/api/v1/admin/employees", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: emp.id, [field]: nextVal }),
+      });
+      if (!res.ok) {
+        setEmployees(prevList);
+        const j = (await res.json()) as { error?: string };
+        setFeedback({ type: "err", text: j.error || "Cập nhật thất bại." });
+        return;
+      }
+      await reload();
+    } catch {
+      setEmployees(prevList);
+      setFeedback({ type: "err", text: "Lỗi kết nối mạng khi cập nhật trạng thái." });
+    } finally {
+      setTogglingKey(null);
+    }
   }
 
   return (
@@ -453,6 +488,7 @@ export default function AdminEmployeesPage() {
                       <div className="flex flex-wrap gap-1.5">
                         <button
                           type="button"
+                          disabled={togglingKey === `${emp.id}:canFieldCheckIn`}
                           onClick={() =>
                             void togglePermission(
                               emp,
@@ -460,7 +496,7 @@ export default function AdminEmployeesPage() {
                               !emp.can_field_check_in,
                             )
                           }
-                          className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                          className={`rounded px-2 py-0.5 text-[11px] font-semibold disabled:opacity-50 ${
                             emp.can_field_check_in
                               ? "bg-sky-100 text-sky-900"
                               : "bg-slate-100 text-slate-500"
@@ -470,6 +506,7 @@ export default function AdminEmployeesPage() {
                         </button>
                         <button
                           type="button"
+                          disabled={togglingKey === `${emp.id}:canWfhCheckIn`}
                           onClick={() =>
                             void togglePermission(
                               emp,
@@ -477,7 +514,7 @@ export default function AdminEmployeesPage() {
                               !emp.can_wfh_check_in,
                             )
                           }
-                          className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                          className={`rounded px-2 py-0.5 text-[11px] font-semibold disabled:opacity-50 ${
                             emp.can_wfh_check_in
                               ? "bg-indigo-100 text-indigo-900"
                               : "bg-slate-100 text-slate-500"
@@ -488,23 +525,44 @@ export default function AdminEmployeesPage() {
                       </div>
                     </td>
                     <td className="px-3 py-2.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void togglePermission(
-                            emp,
-                            "isActiveAccount",
-                            !(emp.user_profiles?.is_active ?? true),
-                          )
-                        }
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                          emp.user_profiles?.is_active
-                            ? "bg-emerald-50 text-emerald-800"
-                            : "bg-red-50 text-red-800"
-                        }`}
-                      >
-                        {emp.user_profiles?.is_active ? "Hoạt động" : "Đang khóa"}
-                      </button>
+                      {emp.employment_status === "resigned" ? (
+                        <span
+                          title="Nhân sự đã nghỉ việc — vào mục Sửa để khôi phục trạng thái làm việc"
+                          className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+                        >
+                          Đã nghỉ việc · Đã khóa
+                        </span>
+                      ) : emp.employment_status === "suspended" ? (
+                        <span
+                          title="Nhân sự đang tạm đình chỉ — vào mục Sửa để khôi phục trạng thái làm việc"
+                          className="inline-flex rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800"
+                        >
+                          Tạm đình chỉ · Đã khóa
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={togglingKey === `${emp.id}:isActiveAccount`}
+                          onClick={() =>
+                            void togglePermission(
+                              emp,
+                              "isActiveAccount",
+                              !(emp.user_profiles?.is_active ?? true),
+                            )
+                          }
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50 ${
+                            emp.user_profiles?.is_active
+                              ? "bg-emerald-50 text-emerald-800"
+                              : "bg-red-50 text-red-800"
+                          }`}
+                        >
+                          {togglingKey === `${emp.id}:isActiveAccount`
+                            ? "Đang lưu..."
+                            : emp.user_profiles?.is_active
+                              ? "Hoạt động"
+                              : "Đang khóa"}
+                        </button>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       {emp.user_profiles?.role === "admin" && !isSuperadmin ? (

@@ -47,7 +47,6 @@ export default function AdminOrganizationPage() {
   const [bLat, setBLat] = useState("13.9833");
   const [bLng, setBLng] = useState("108.0000");
   const [bRadius, setBRadius] = useState("200");
-  const [bAllowAll, setBAllowAll] = useState(true);
 
   // Branch edit modal
   const editBranchRef = useRef<HTMLDialogElement>(null);
@@ -199,7 +198,6 @@ export default function AdminOrganizationPage() {
         latitude: Number(bLat),
         longitude: Number(bLng),
         geofenceRadiusMeters: Number(bRadius),
-        allowAllEmployees: bAllowAll,
       }),
     });
     const j = (await res.json()) as { ok?: boolean; error?: string };
@@ -653,15 +651,6 @@ export default function AdminOrganizationPage() {
                 </button>
               </div>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
-              <input
-                type="checkbox"
-                checked={bAllowAll}
-                onChange={(e) => setBAllowAll(e.target.checked)}
-                className="accent-[#d71920]"
-              />
-              Cấp quyền chấm công tại chi nhánh này cho tất cả nhân viên đang hoạt động
-            </label>
           </form>
         )}
 

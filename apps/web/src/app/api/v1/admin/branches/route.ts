@@ -6,10 +6,6 @@ import { requireAuth, requireBranchAccess, requireRole } from "@/lib/auth/contex
 import { ApiError, assertUuid, jsonError, parseJsonBody } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const branchCreateSchema = adminBranchSchema.extend({
-  allowAllEmployees: z.boolean().optional().default(false),
-});
-
 const branchPatchSchema = adminBranchSchema.partial().extend({
   id: z.string().uuid(),
   syncEmployeesRates: z.boolean().optional().default(true),
@@ -58,7 +54,7 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireAuth(request);
     requireRole(ctx, ["superadmin"]);
-    const body = await parseJsonBody(request, branchCreateSchema);
+    const body = await parseJsonBody(request, adminBranchSchema);
     const admin = createAdminClient();
 
     const { data: created, error } = await admin
@@ -90,22 +86,6 @@ export async function POST(request: Request) {
       throw new ApiError(409, "BRANCH_CREATE_FAILED", error?.message || "Lỗi tạo chi nhánh.");
     }
 
-    if (body.allowAllEmployees) {
-      const { data: activeEmps } = await admin
-        .from("employees")
-        .select("id")
-        .eq("employment_status", "active");
-      if (activeEmps && activeEmps.length > 0) {
-        await admin.from("employee_allowed_branches").upsert(
-          activeEmps.map((e) => ({
-            employee_id: e.id as string,
-            branch_id: created.id as string,
-          })),
-          { onConflict: "employee_id,branch_id" },
-        );
-      }
-    }
-
     await writeAuditLog({
       actorUserId: ctx.userId,
       actorRole: ctx.profile.role,
@@ -113,7 +93,7 @@ export async function POST(request: Request) {
       action: "BRANCH_CREATE",
       entityType: "branches",
       entityId: created.id,
-      afterData: { ...created, allowAllEmployees: body.allowAllEmployees },
+      afterData: created,
     });
 
     return NextResponse.json({ ok: true, item: created }, { status: 201 });
