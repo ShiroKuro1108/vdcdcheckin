@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getCompanySettings } from "@/lib/attendance/helpers";
+import { getCompanySettings, invalidateCompanySettingsCache } from "@/lib/attendance/helpers";
 import { writeAuditLog } from "@/lib/audit/logger";
 import { requireAuth, requireRole } from "@/lib/auth/context";
 import { ApiError, jsonError, parseJsonBody } from "@/lib/http/responses";
@@ -56,6 +56,8 @@ export async function PATCH(request: Request) {
     if (error || !updated) {
       throw new ApiError(500, "SETTINGS_UPDATE_FAILED", error?.message || "Lỗi cập nhật.");
     }
+
+    invalidateCompanySettingsCache();
 
     await writeAuditLog({
       actorUserId: ctx.userId,

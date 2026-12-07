@@ -10,6 +10,7 @@ import type {
 } from "@chamcong/shared";
 import { Pencil, Trash2 } from "lucide-react";
 import { useAdminSession } from "@/lib/admin/use-admin-session";
+import { getCachedValue, invalidateCachePrefix, setCachedValue } from "@/lib/client-cache";
 
 interface HolidayRow {
   id: string;
@@ -22,11 +23,19 @@ interface HolidayRow {
 export default function AdminOrganizationPage() {
   const session = useAdminSession();
   const isSuperadmin = session.profile?.role === "superadmin";
-  const [settings, setSettings] = useState<CompanySettings | null>(null);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [shifts, setShifts] = useState<Shift[]>([]);
-  const [holidays, setHolidays] = useState<HolidayRow[]>([]);
+  const initialSettings = getCachedValue<{ settings?: CompanySettings }>("ref:settings", 120_000);
+  const initialBranches = getCachedValue<{ items?: Branch[] }>("ref:branches", 120_000);
+  const initialDepts = getCachedValue<{ items?: Department[] }>("ref:departments", 120_000);
+  const initialShifts = getCachedValue<{ items?: Shift[] }>("ref:shifts", 120_000);
+  const initialHolidays = getCachedValue<HolidayRow[]>("admin:holidays", 120_000);
+
+  const [settings, setSettings] = useState<CompanySettings | null>(
+    initialSettings?.settings ?? null,
+  );
+  const [branches, setBranches] = useState<Branch[]>(initialBranches?.items ?? []);
+  const [departments, setDepartments] = useState<Department[]>(initialDepts?.items ?? []);
+  const [shifts, setShifts] = useState<Shift[]>(initialShifts?.items ?? []);
+  const [holidays, setHolidays] = useState<HolidayRow[]>(initialHolidays ?? []);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
     null,
   );
@@ -67,6 +76,7 @@ export default function AdminOrganizationPage() {
   const [hBranchId, setHBranchId] = useState("");
 
   async function reload() {
+    invalidateCachePrefix("ref:");
     const [sRes, bRes, dRes, shRes, hRes] = await Promise.all([
       fetch("/api/v1/admin/settings"),
       fetch("/api/v1/admin/branches"),
@@ -76,12 +86,31 @@ export default function AdminOrganizationPage() {
     ]);
     if (sRes.ok) {
       const sj = (await sRes.json()) as { settings?: CompanySettings };
-      if (sj.settings) setSettings(sj.settings);
+      if (sj.settings) {
+        setSettings(sj.settings);
+        setCachedValue("ref:settings", sj);
+      }
     }
-    if (bRes.ok) setBranches(((await bRes.json()) as { items?: Branch[] }).items ?? []);
-    if (dRes.ok) setDepartments(((await dRes.json()) as { items?: Department[] }).items ?? []);
-    if (shRes.ok) setShifts(((await shRes.json()) as { items?: Shift[] }).items ?? []);
-    if (hRes.ok) setHolidays(((await hRes.json()) as { items?: HolidayRow[] }).items ?? []);
+    if (bRes.ok) {
+      const bj = (await bRes.json()) as { items?: Branch[] };
+      setBranches(bj.items ?? []);
+      setCachedValue("ref:branches", bj);
+    }
+    if (dRes.ok) {
+      const dj = (await dRes.json()) as { items?: Department[] };
+      setDepartments(dj.items ?? []);
+      setCachedValue("ref:departments", dj);
+    }
+    if (shRes.ok) {
+      const shj = (await shRes.json()) as { items?: Shift[] };
+      setShifts(shj.items ?? []);
+      setCachedValue("ref:shifts", shj);
+    }
+    if (hRes.ok) {
+      const hj = ((await hRes.json()) as { items?: HolidayRow[] }).items ?? [];
+      setHolidays(hj);
+      setCachedValue("admin:holidays", hj);
+    }
   }
 
   useEffect(() => {
@@ -97,19 +126,36 @@ export default function AdminOrganizationPage() {
       if (!active) return;
       if (sRes.ok) {
         const sj = (await sRes.json()) as { settings?: CompanySettings };
-        if (sj.settings) setSettings(sj.settings);
+        if (sj.settings) {
+          setSettings(sj.settings);
+          setCachedValue("ref:settings", sj);
+        }
       }
       if (bRes.ok) {
-        const bList = ((await bRes.json()) as { items?: Branch[] }).items ?? [];
+        const bj = (await bRes.json()) as { items?: Branch[] };
+        const bList = bj.items ?? [];
         setBranches(bList);
+        setCachedValue("ref:branches", bj);
         const firstBranch = bList[0];
         if (firstBranch) {
           setDBranchId((prev) => prev || firstBranch.id);
         }
       }
-      if (dRes.ok) setDepartments(((await dRes.json()) as { items?: Department[] }).items ?? []);
-      if (shRes.ok) setShifts(((await shRes.json()) as { items?: Shift[] }).items ?? []);
-      if (hRes.ok) setHolidays(((await hRes.json()) as { items?: HolidayRow[] }).items ?? []);
+      if (dRes.ok) {
+        const dj = (await dRes.json()) as { items?: Department[] };
+        setDepartments(dj.items ?? []);
+        setCachedValue("ref:departments", dj);
+      }
+      if (shRes.ok) {
+        const shj = (await shRes.json()) as { items?: Shift[] };
+        setShifts(shj.items ?? []);
+        setCachedValue("ref:shifts", shj);
+      }
+      if (hRes.ok) {
+        const hj = ((await hRes.json()) as { items?: HolidayRow[] }).items ?? [];
+        setHolidays(hj);
+        setCachedValue("admin:holidays", hj);
+      }
     }
     void init();
     return () => {

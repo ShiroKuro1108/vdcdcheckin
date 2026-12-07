@@ -10,6 +10,7 @@ import type {
 } from "@chamcong/shared";
 import { Pencil, Trash2, UserPlus } from "lucide-react";
 import { useAdminSession } from "@/lib/admin/use-admin-session";
+import { fetchCachedJson, getCachedValue, setCachedValue } from "@/lib/client-cache";
 
 interface EmployeeRow {
   id: string;
@@ -42,11 +43,16 @@ interface EmployeeRow {
 export default function AdminEmployeesPage() {
   const session = useAdminSession();
   const isSuperadmin = session.profile?.role === "superadmin";
-  const [employees, setEmployees] = useState<EmployeeRow[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [shifts, setShifts] = useState<Shift[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialEmps = getCachedValue<EmployeeRow[]>("admin:employees", 120_000);
+  const initialBr = getCachedValue<{ items?: Branch[] }>("ref:branches", 120_000);
+  const initialDept = getCachedValue<{ items?: Department[] }>("ref:departments", 120_000);
+  const initialShifts = getCachedValue<{ items?: Shift[] }>("ref:shifts", 120_000);
+
+  const [employees, setEmployees] = useState<EmployeeRow[]>(initialEmps ?? []);
+  const [branches, setBranches] = useState<Branch[]>(initialBr?.items ?? []);
+  const [departments, setDepartments] = useState<Department[]>(initialDept?.items ?? []);
+  const [shifts, setShifts] = useState<Shift[]>(initialShifts?.items ?? []);
+  const [loading, setLoading] = useState(!initialEmps);
   const [searchQuery, setSearchQuery] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
@@ -94,7 +100,9 @@ export default function AdminEmployeesPage() {
     const res = await fetch("/api/v1/admin/employees");
     if (res.ok) {
       const json = (await res.json()) as { items?: EmployeeRow[] };
-      setEmployees(json.items ?? []);
+      const list = json.items ?? [];
+      setCachedValue("admin:employees", list);
+      setEmployees(list);
     }
   }
 
@@ -102,30 +110,39 @@ export default function AdminEmployeesPage() {
     let active = true;
     async function init() {
       try {
-        const [eRes, bRes, dRes, sRes] = await Promise.all([
+        const [eRes, bJson, dJson, sJson] = await Promise.all([
           fetch("/api/v1/admin/employees"),
-          fetch("/api/v1/admin/branches"),
-          fetch("/api/v1/admin/departments"),
-          fetch("/api/v1/admin/shifts"),
+          fetchCachedJson<{ items?: Branch[] }>("ref:branches", "/api/v1/admin/branches", 60_000),
+          fetchCachedJson<{ items?: Department[] }>(
+            "ref:departments",
+            "/api/v1/admin/departments",
+            60_000,
+          ),
+          fetchCachedJson<{ items?: Shift[] }>("ref:shifts", "/api/v1/admin/shifts", 60_000),
         ]);
         if (!active) return;
         if (eRes.ok) {
-          setEmployees(((await eRes.json()) as { items?: EmployeeRow[] }).items ?? []);
+          const list = ((await eRes.json()) as { items?: EmployeeRow[] }).items ?? [];
+          setCachedValue("admin:employees", list);
+          setEmployees(list);
         }
-        if (bRes.ok) {
-          const bList = ((await bRes.json()) as { items?: Branch[] }).items ?? [];
+        if (bJson?.items) {
+          const bList = bJson.items;
           setBranches(bList);
-          if (bList[0]) setBranchId(bList[0].id);
+          const firstBranchId = bList[0]?.id;
+          if (firstBranchId) setBranchId((prev) => prev || firstBranchId);
         }
-        if (dRes.ok) {
-          const dList = ((await dRes.json()) as { items?: Department[] }).items ?? [];
+        if (dJson?.items) {
+          const dList = dJson.items;
           setDepartments(dList);
-          if (dList[0]) setDeptId(dList[0].id);
+          const firstDeptId = dList[0]?.id;
+          if (firstDeptId) setDeptId((prev) => prev || firstDeptId);
         }
-        if (sRes.ok) {
-          const sList = ((await sRes.json()) as { items?: Shift[] }).items ?? [];
+        if (sJson?.items) {
+          const sList = sJson.items;
           setShifts(sList);
-          if (sList[0]) setShiftId(sList[0].id);
+          const firstShiftId = sList[0]?.id;
+          if (firstShiftId) setShiftId((prev) => prev || firstShiftId);
         }
       } finally {
         if (active) setLoading(false);

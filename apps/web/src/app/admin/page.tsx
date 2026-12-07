@@ -27,6 +27,7 @@ import {
   RequestStatusBadge,
   Surface,
 } from "@/components/ui";
+import { getCachedValue, setCachedValue } from "@/lib/client-cache";
 
 interface DashboardAttendance extends AttendanceRecord {
   employees?: {
@@ -41,53 +42,49 @@ const MODE_LABELS: Record<string, string> = {
   wfh: "WFH",
 };
 
+interface DashboardSnapshot {
+  todayRecords: DashboardAttendance[];
+  totalEmployees: number;
+  pendingLeaves: number;
+  pendingOvertimes: number;
+  pendingAdjustments: number;
+}
+
+const ADMIN_DASHBOARD_CACHE_KEY = "admin:dashboard";
+
 export default function AdminDashboardPage() {
-  const [todayRecords, setTodayRecords] = useState<DashboardAttendance[]>([]);
-  const [totalEmployees, setTotalEmployees] = useState(0);
-  const [pendingLeaves, setPendingLeaves] = useState(0);
-  const [pendingOvertimes, setPendingOvertimes] = useState(0);
-  const [pendingAdjustments, setPendingAdjustments] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCachedValue<DashboardSnapshot>(ADMIN_DASHBOARD_CACHE_KEY, 120_000);
+  const [todayRecords, setTodayRecords] = useState<DashboardAttendance[]>(
+    initialCached?.todayRecords ?? [],
+  );
+  const [totalEmployees, setTotalEmployees] = useState(initialCached?.totalEmployees ?? 0);
+  const [pendingLeaves, setPendingLeaves] = useState(initialCached?.pendingLeaves ?? 0);
+  const [pendingOvertimes, setPendingOvertimes] = useState(
+    initialCached?.pendingOvertimes ?? 0,
+  );
+  const [pendingAdjustments, setPendingAdjustments] = useState(
+    initialCached?.pendingAdjustments ?? 0,
+  );
+  const [loading, setLoading] = useState(!initialCached);
 
   async function fetchSnapshot() {
-    const today = formatWorkDate(new Date());
     try {
-      const [attRes, empRes, leaveRes, otRes, adjRes] = await Promise.all([
-        fetch(`/api/v1/attendance/history?from=${today}&to=${today}&page=1&pageSize=100`),
-        fetch("/api/v1/admin/employees"),
-        fetch("/api/v1/leaves"),
-        fetch("/api/v1/overtime"),
-        fetch("/api/v1/attendance/adjustments"),
-      ]);
-
-      if (attRes.ok) {
-        const aJson = (await attRes.json()) as { items?: DashboardAttendance[] };
-        setTodayRecords(aJson.items ?? []);
-      }
-      if (empRes.ok) {
-        const eJson = (await empRes.json()) as { items?: Array<{ employment_status: string }> };
-        setTotalEmployees(
-          (eJson.items ?? []).filter((e) => e.employment_status === "active").length,
-        );
-      }
-      if (leaveRes.ok) {
-        const lJson = (await leaveRes.json()) as { items?: Array<{ status: string }> };
-        setPendingLeaves(
-          (lJson.items ?? []).filter((l) => l.status === "pending").length,
-        );
-      }
-      if (otRes.ok) {
-        const oJson = (await otRes.json()) as { items?: Array<{ status: string }> };
-        setPendingOvertimes(
-          (oJson.items ?? []).filter((o) => o.status === "pending").length,
-        );
-      }
-      if (adjRes.ok) {
-        const jJson = (await adjRes.json()) as { items?: Array<{ status: string }> };
-        setPendingAdjustments(
-          (jJson.items ?? []).filter((j) => j.status === "pending").length,
-        );
-      }
+      const res = await fetch("/api/v1/admin/dashboard");
+      if (!res.ok) return;
+      const json = (await res.json()) as Partial<DashboardSnapshot>;
+      const snap: DashboardSnapshot = {
+        todayRecords: json.todayRecords ?? [],
+        totalEmployees: json.totalEmployees ?? 0,
+        pendingLeaves: json.pendingLeaves ?? 0,
+        pendingOvertimes: json.pendingOvertimes ?? 0,
+        pendingAdjustments: json.pendingAdjustments ?? 0,
+      };
+      setCachedValue(ADMIN_DASHBOARD_CACHE_KEY, snap);
+      setTodayRecords(snap.todayRecords);
+      setTotalEmployees(snap.totalEmployees);
+      setPendingLeaves(snap.pendingLeaves);
+      setPendingOvertimes(snap.pendingOvertimes);
+      setPendingAdjustments(snap.pendingAdjustments);
     } finally {
       setLoading(false);
     }
@@ -96,50 +93,33 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     let active = true;
     async function init() {
-      const today = formatWorkDate(new Date());
       try {
-        const [attRes, empRes, leaveRes, otRes, adjRes] = await Promise.all([
-          fetch(`/api/v1/attendance/history?from=${today}&to=${today}&page=1&pageSize=100`),
-          fetch("/api/v1/admin/employees"),
-          fetch("/api/v1/leaves"),
-          fetch("/api/v1/overtime"),
-          fetch("/api/v1/attendance/adjustments"),
-        ]);
-        if (!active) return;
-        if (attRes.ok) {
-          const aJson = (await attRes.json()) as { items?: DashboardAttendance[] };
-          setTodayRecords(aJson.items ?? []);
-        }
-        if (empRes.ok) {
-          const eJson = (await empRes.json()) as { items?: Array<{ employment_status: string }> };
-          setTotalEmployees(
-            (eJson.items ?? []).filter((e) => e.employment_status === "active").length,
-          );
-        }
-        if (leaveRes.ok) {
-          const lJson = (await leaveRes.json()) as { items?: Array<{ status: string }> };
-          setPendingLeaves(
-            (lJson.items ?? []).filter((l) => l.status === "pending").length,
-          );
-        }
-        if (otRes.ok) {
-          const oJson = (await otRes.json()) as { items?: Array<{ status: string }> };
-          setPendingOvertimes(
-            (oJson.items ?? []).filter((o) => o.status === "pending").length,
-          );
-        }
-        if (adjRes.ok) {
-          const jJson = (await adjRes.json()) as { items?: Array<{ status: string }> };
-          setPendingAdjustments(
-            (jJson.items ?? []).filter((j) => j.status === "pending").length,
-          );
-        }
+        const res = await fetch("/api/v1/admin/dashboard");
+        if (!active || !res.ok) return;
+        const json = (await res.json()) as Partial<DashboardSnapshot>;
+        const snap: DashboardSnapshot = {
+          todayRecords: json.todayRecords ?? [],
+          totalEmployees: json.totalEmployees ?? 0,
+          pendingLeaves: json.pendingLeaves ?? 0,
+          pendingOvertimes: json.pendingOvertimes ?? 0,
+          pendingAdjustments: json.pendingAdjustments ?? 0,
+        };
+        setCachedValue(ADMIN_DASHBOARD_CACHE_KEY, snap);
+        setTodayRecords(snap.todayRecords);
+        setTotalEmployees(snap.totalEmployees);
+        setPendingLeaves(snap.pendingLeaves);
+        setPendingOvertimes(snap.pendingOvertimes);
+        setPendingAdjustments(snap.pendingAdjustments);
       } finally {
         if (active) setLoading(false);
       }
     }
     void init();
-    const timer = window.setInterval(() => void init(), 30_000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void init();
+      }
+    }, 60_000);
     return () => {
       active = false;
       window.clearInterval(timer);

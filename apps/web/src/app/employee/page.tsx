@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   formatWorkDate,
@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { CheckInPanel } from "@/components/mobile/checkin-panel";
 import { MobileShell } from "@/components/mobile/mobile-shell";
+import { useOptionalEmployeePortal } from "@/components/providers/session-providers";
 import {
   AlertBanner,
   Button,
@@ -40,6 +41,7 @@ import {
   PastelKpiCard,
   Surface,
 } from "@/components/ui";
+import { fetchCachedJson, getCachedValue, setCachedValue } from "@/lib/client-cache";
 import { listOfflineCheckIns, syncOfflineCheckIns } from "@/lib/mobile/offline-queue";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
 
@@ -146,6 +148,7 @@ function buildCalendarCells(year: number, month: number) {
 
 export default function EmployeeHomePage() {
   const session = useMobileSession();
+  const portal = useOptionalEmployeePortal();
   const checkInModalRef = useRef<HTMLDialogElement>(null);
 
   const todayParts = useMemo(() => getVietnamDateParts(new Date()), []);
@@ -154,15 +157,32 @@ export default function EmployeeHomePage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "on_time" | "late">("all");
   const [showFilterBox, setShowFilterBox] = useState(false);
 
-  const [settings, setSettings] = useState<CompanySettings | null>(null);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [records, setRecords] = useState<HistoryItem[]>([]);
-  const [weekRecords, setWeekRecords] = useState<HistoryItem[]>([]);
-  const [todayRecord, setTodayRecord] = useState<HistoryItem | null>(null);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const initialCacheKey = `emp:home:${todayParts.y}-${String(todayParts.m).padStart(2, "0")}`;
+  const cachedHome = getCachedValue<{
+    records: HistoryItem[];
+    weekRecords: HistoryItem[];
+    todayRecord: HistoryItem | null;
+  }>(initialCacheKey, 120_000);
+  const cachedSettings = getCachedValue<{ settings?: CompanySettings }>("ref:settings", 120_000);
+  const cachedBranches = getCachedValue<{ items?: Branch[] }>("ref:branches", 120_000);
+
+  const [settings, setSettings] = useState<CompanySettings | null>(
+    cachedSettings?.settings ?? null,
+  );
+  const [branches, setBranches] = useState<Branch[]>(
+    (cachedBranches?.items ?? []).filter((b) => b.is_active),
+  );
+  const [records, setRecords] = useState<HistoryItem[]>(cachedHome?.records ?? []);
+  const [weekRecords, setWeekRecords] = useState<HistoryItem[]>(
+    cachedHome?.weekRecords ?? [],
+  );
+  const [todayRecord, setTodayRecord] = useState<HistoryItem | null>(
+    cachedHome?.todayRecord ?? null,
+  );
+  const unreadCount = portal?.unreadCount ?? 0;
 
   const [modalMode, setModalMode] = useState<CheckInMode>("branch");
-  const [dataLoading, setDataLoading] = useState(true);
+  const [dataLoading, setDataLoading] = useState(!cachedHome);
   const [offlineCount, setOfflineCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [banner, setBanner] = useState<{ type: "success" | "error" | "info"; text: string } | null>(
@@ -175,7 +195,7 @@ export default function EmployeeHomePage() {
     return () => window.clearInterval(id);
   }, []);
 
-  const fetchWorkspaceSnapshot = useCallback(async () => {
+  async function fetchWorkspaceSnapshot() {
     if (!session.employee) return;
     const monthStr = String(viewMonth).padStart(2, "0");
     const lastDay = new Date(Date.UTC(viewYear, viewMonth, 0)).getUTCDate();
@@ -184,44 +204,69 @@ export default function EmployeeHomePage() {
 
     const mondayIso = getMondayOfWeek(todayParts.iso);
     const sundayIso = addDays(mondayIso, 6);
+    const queryFrom = monthFrom < mondayIso ? monthFrom : mondayIso;
+    const queryTo = monthTo > sundayIso ? monthTo : sundayIso;
 
-    const [settingsRes, branchesRes, monthRes, weekRes, notifRes, offlineItems] =
+    const [settingsJson, branchesJson, histRes, offlineItems] =
       await Promise.all([
-        fetch("/api/v1/admin/settings"),
-        fetch("/api/v1/admin/branches"),
-        fetch(`/api/v1/attendance/history?scope=self&from=${monthFrom}&to=${monthTo}&page=1&pageSize=60`),
-        fetch(`/api/v1/attendance/history?scope=self&from=${mondayIso}&to=${sundayIso}&page=1&pageSize=14`),
-        fetch("/api/v1/notifications"),
+        fetchCachedJson<{ settings?: CompanySettings }>(
+          "ref:settings",
+          "/api/v1/admin/settings",
+          60_000,
+        ),
+        fetchCachedJson<{ items?: Branch[] }>(
+          "ref:branches",
+          "/api/v1/admin/branches",
+          60_000,
+        ),
+        fetch(
+          `/api/v1/attendance/history?scope=self&includePhotos=false&from=${queryFrom}&to=${queryTo}&page=1&pageSize=80`,
+        ),
         listOfflineCheckIns(session.employee.id),
       ]);
 
-    if (settingsRes.ok) {
-      const sJson = (await settingsRes.json()) as { settings?: CompanySettings };
-      if (sJson.settings) setSettings(sJson.settings);
+    if (settingsJson?.settings) setSettings(settingsJson.settings);
+    if (branchesJson?.items) {
+      setBranches(branchesJson.items.filter((b) => b.is_active));
     }
-    if (branchesRes.ok) {
-      const bJson = (await branchesRes.json()) as { items?: Branch[] };
-      setBranches((bJson.items ?? []).filter((b) => b.is_active));
-    }
-    if (monthRes.ok) {
-      const mJson = (await monthRes.json()) as { items?: HistoryItem[] };
-      setRecords(mJson.items ?? []);
-    }
-    if (weekRes.ok) {
-      const wJson = (await weekRes.json()) as { items?: HistoryItem[] };
-      const wItems = wJson.items ?? [];
+    if (histRes.ok) {
+      const hJson = (await histRes.json()) as { items?: HistoryItem[] };
+      const allItems = hJson.items ?? [];
+      const monthItems = allItems.filter(
+        (r) => r.work_date >= monthFrom && r.work_date <= monthTo,
+      );
+      const wItems = allItems.filter(
+        (r) => r.work_date >= mondayIso && r.work_date <= sundayIso,
+      );
+      const tRecord = wItems.find((r) => r.work_date === todayParts.iso) ?? null;
+
+      setRecords(monthItems);
       setWeekRecords(wItems);
-      setTodayRecord(wItems.find((r) => r.work_date === todayParts.iso) ?? null);
-    }
-    if (notifRes.ok) {
-      const nJson = (await notifRes.json()) as { unreadCount?: number };
-      setUnreadCount(nJson.unreadCount ?? 0);
+      setTodayRecord(tRecord);
+      setCachedValue(`emp:home:${viewYear}-${monthStr}`, {
+        records: monthItems,
+        weekRecords: wItems,
+        todayRecord: tRecord,
+      });
     }
     setOfflineCount(offlineItems.length);
-  }, [session.employee, viewYear, viewMonth, todayParts.iso]);
+  }
 
-  const loadWorkspaceData = useCallback(async () => {
-    setDataLoading(true);
+  async function loadWorkspaceData() {
+    const monthStr = String(viewMonth).padStart(2, "0");
+    const cached = getCachedValue<{
+      records: HistoryItem[];
+      weekRecords: HistoryItem[];
+      todayRecord: HistoryItem | null;
+    }>(`emp:home:${viewYear}-${monthStr}`, 120_000);
+    if (cached) {
+      setRecords(cached.records);
+      setWeekRecords(cached.weekRecords);
+      setTodayRecord(cached.todayRecord);
+      setDataLoading(false);
+    } else {
+      setDataLoading(true);
+    }
     try {
       await fetchWorkspaceSnapshot();
     } catch {
@@ -229,14 +274,66 @@ export default function EmployeeHomePage() {
     } finally {
       setDataLoading(false);
     }
-  }, [fetchWorkspaceSnapshot]);
+  }
 
   useEffect(() => {
     let active = true;
     async function init() {
       if (!session.employee) return;
+      const monthStr = String(viewMonth).padStart(2, "0");
+      const lastDay = new Date(Date.UTC(viewYear, viewMonth, 0)).getUTCDate();
+      const monthFrom = `${viewYear}-${monthStr}-01`;
+      const monthTo = `${viewYear}-${monthStr}-${String(lastDay).padStart(2, "0")}`;
+
+      const mondayIso = getMondayOfWeek(todayParts.iso);
+      const sundayIso = addDays(mondayIso, 6);
+      const queryFrom = monthFrom < mondayIso ? monthFrom : mondayIso;
+      const queryTo = monthTo > sundayIso ? monthTo : sundayIso;
+
       try {
-        await fetchWorkspaceSnapshot();
+        const [settingsJson, branchesJson, histRes, offlineItems] =
+          await Promise.all([
+            fetchCachedJson<{ settings?: CompanySettings }>(
+              "ref:settings",
+              "/api/v1/admin/settings",
+              60_000,
+            ),
+            fetchCachedJson<{ items?: Branch[] }>(
+              "ref:branches",
+              "/api/v1/admin/branches",
+              60_000,
+            ),
+            fetch(
+              `/api/v1/attendance/history?scope=self&includePhotos=false&from=${queryFrom}&to=${queryTo}&page=1&pageSize=80`,
+            ),
+            listOfflineCheckIns(session.employee.id),
+          ]);
+        if (!active) return;
+        if (settingsJson?.settings) setSettings(settingsJson.settings);
+        if (branchesJson?.items) {
+          setBranches(branchesJson.items.filter((b) => b.is_active));
+        }
+        if (histRes.ok) {
+          const hJson = (await histRes.json()) as { items?: HistoryItem[] };
+          const allItems = hJson.items ?? [];
+          const monthItems = allItems.filter(
+            (r) => r.work_date >= monthFrom && r.work_date <= monthTo,
+          );
+          const wItems = allItems.filter(
+            (r) => r.work_date >= mondayIso && r.work_date <= sundayIso,
+          );
+          const tRecord = wItems.find((r) => r.work_date === todayParts.iso) ?? null;
+
+          setRecords(monthItems);
+          setWeekRecords(wItems);
+          setTodayRecord(tRecord);
+          setCachedValue(`emp:home:${viewYear}-${monthStr}`, {
+            records: monthItems,
+            weekRecords: wItems,
+            todayRecord: tRecord,
+          });
+        }
+        setOfflineCount(offlineItems.length);
       } catch {
         // Offline fallback
       } finally {
@@ -247,7 +344,7 @@ export default function EmployeeHomePage() {
     return () => {
       active = false;
     };
-  }, [session.employee, fetchWorkspaceSnapshot]);
+  }, [session.employee, viewYear, viewMonth, todayParts.iso]);
 
   const monthStats = useMemo(() => {
     let totalMinutes = 0;

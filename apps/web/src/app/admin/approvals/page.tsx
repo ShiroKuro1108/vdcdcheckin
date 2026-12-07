@@ -16,6 +16,7 @@ import {
   Select,
   Surface,
 } from "@/components/ui";
+import { getCachedValue, setCachedValue } from "@/lib/client-cache";
 
 interface LeaveRow extends LeaveRequestRecord {
   employees?: { employee_code: string; full_name: string };
@@ -50,16 +51,26 @@ const ADJ_LABELS: Record<string, string> = {
   other: "Khác",
 };
 
+interface ApprovalsSnapshot {
+  leaves: LeaveRow[];
+  overtimes: OvertimeRow[];
+  adjustments: AdjustmentRow[];
+  wfhRows: WfhRow[];
+}
+
 export default function AdminApprovalsPage() {
+  const initialCached = getCachedValue<ApprovalsSnapshot>("admin:approvals", 120_000);
   const [tab, setTab] = useState<"leaves" | "overtime" | "adjustments" | "wfh">("leaves");
   const [statusFilter, setStatusFilter] = useState<"all" | "pending">("all");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCached);
 
-  const [leaves, setLeaves] = useState<LeaveRow[]>([]);
-  const [overtimes, setOvertimes] = useState<OvertimeRow[]>([]);
+  const [leaves, setLeaves] = useState<LeaveRow[]>(initialCached?.leaves ?? []);
+  const [overtimes, setOvertimes] = useState<OvertimeRow[]>(initialCached?.overtimes ?? []);
   const [approvedHoursById, setApprovedHoursById] = useState<Record<string, string>>({});
-  const [adjustments, setAdjustments] = useState<AdjustmentRow[]>([]);
-  const [wfhRows, setWfhRows] = useState<WfhRow[]>([]);
+  const [adjustments, setAdjustments] = useState<AdjustmentRow[]>(
+    initialCached?.adjustments ?? [],
+  );
+  const [wfhRows, setWfhRows] = useState<WfhRow[]>(initialCached?.wfhRows ?? []);
   const [noteById, setNoteById] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
     null,
@@ -105,21 +116,37 @@ export default function AdminApprovalsPage() {
           fetch("/api/v1/wfh"),
         ]);
         if (!active) return;
+        let nextLeaves: LeaveRow[] = [];
+        let nextOvertimes: OvertimeRow[] = [];
+        let nextAdjustments: AdjustmentRow[] = [];
+        let nextWfh: WfhRow[] = [];
         if (lRes.ok) {
           const lj = (await lRes.json()) as { items?: LeaveRow[] };
-          setLeaves(lj.items ?? []);
+          nextLeaves = lj.items ?? [];
+          setLeaves(nextLeaves);
         }
         if (otRes.ok) {
           const otj = (await otRes.json()) as { items?: OvertimeRow[] };
-          setOvertimes(otj.items ?? []);
+          nextOvertimes = otj.items ?? [];
+          setOvertimes(nextOvertimes);
         }
         if (aRes.ok) {
           const aj = (await aRes.json()) as { items?: AdjustmentRow[] };
-          setAdjustments(aj.items ?? []);
+          nextAdjustments = aj.items ?? [];
+          setAdjustments(nextAdjustments);
         }
         if (wRes.ok) {
           const wj = (await wRes.json()) as { items?: WfhRow[] };
-          setWfhRows(wj.items ?? []);
+          nextWfh = wj.items ?? [];
+          setWfhRows(nextWfh);
+        }
+        if (lRes.ok && otRes.ok && aRes.ok && wRes.ok) {
+          setCachedValue<ApprovalsSnapshot>("admin:approvals", {
+            leaves: nextLeaves,
+            overtimes: nextOvertimes,
+            adjustments: nextAdjustments,
+            wfhRows: nextWfh,
+          });
         }
       } finally {
         if (active) setLoading(false);

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit/logger";
-import { canViewEmployeePayroll, requireAuth, requireBranchAccess, requireRole } from "@/lib/auth/context";
+import { requireAuth, requireBranchAccess, requireRole } from "@/lib/auth/context";
 import { ApiError, assertUuid, jsonError } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -55,13 +55,29 @@ export async function GET(
 
     if (error) throw new ApiError(500, "PAYROLL_ITEMS_FAILED", error.message);
 
-    const visibleItems: unknown[] = [];
-    for (const item of rawItems ?? []) {
-      const allowed = await canViewEmployeePayroll(ctx, item.employee_id as string);
-      if (allowed) {
-        visibleItems.push(item);
+    const visibleItems = (rawItems ?? []).filter((item) => {
+      const empId = item.employee_id as string;
+      if (ctx.profile.role === "superadmin" || ctx.employee?.id === empId) {
+        return true;
       }
-    }
+      const emp = item.employees as {
+        primary_branch_id: string;
+        department_id: string;
+      } | null;
+      if (!emp) return false;
+      if (ctx.profile.role === "admin") {
+        return ctx.adminBranchIds.includes(emp.primary_branch_id);
+      }
+      if (ctx.profile.role === "manager" && ctx.employee) {
+        return ctx.managerScopes.some(
+          (s) =>
+            s.can_view_payroll &&
+            (s.branch_id === null || s.branch_id === emp.primary_branch_id) &&
+            (s.department_id === null || s.department_id === emp.department_id),
+        );
+      }
+      return false;
+    });
 
     return NextResponse.json({
       ok: true,

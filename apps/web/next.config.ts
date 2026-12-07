@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@chamcong/shared"],
+  experimental: {
+    optimizePackageImports: ["lucide-react", "@chamcong/shared"],
+  },
   serverExternalPackages: ["pdfkit", "exceljs", "web-push"],
   outputFileTracingIncludes: {
     "/api/v1/payroll/periods/[id]/export": ["./assets/fonts/**"],

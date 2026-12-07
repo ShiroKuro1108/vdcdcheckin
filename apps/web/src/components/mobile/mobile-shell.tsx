@@ -21,6 +21,8 @@ import {
   UserRound,
 } from "lucide-react";
 import { AlertBanner, Button, ConfirmDialog, EmptyState, Modal } from "@/components/ui";
+import { useOptionalEmployeePortal } from "@/components/providers/session-providers";
+import { clearClientCache } from "@/lib/client-cache";
 import { enableBrowserWebPush } from "@/lib/mobile/web-push";
 
 interface NotificationItem {
@@ -69,16 +71,24 @@ export function MobileShell({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const logoutConfirmRef = useRef<HTMLDialogElement>(null);
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const portal = useOptionalEmployeePortal();
+  const [localNotifications, setLocalNotifications] = useState<NotificationItem[]>([]);
+  const [localUnreadCount, setLocalUnreadCount] = useState(0);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [sidebarGroupOpen, setSidebarGroupOpen] = useState(true);
+
+  const notifications = portal ? portal.notifications : localNotifications;
+  const unreadCount = portal ? portal.unreadCount : localUnreadCount;
 
   const todayLabel = useMemo(() => getVietnameseTodayLabel(), []);
   const initialChar = (employeeName || "N").trim().charAt(0).toUpperCase();
 
   async function loadNotifications() {
+    if (portal) {
+      await portal.refreshNotifications();
+      return;
+    }
     try {
       const res = await fetch("/api/v1/notifications");
       if (!res.ok) return;
@@ -86,14 +96,15 @@ export function MobileShell({
         items?: NotificationItem[];
         unreadCount?: number;
       };
-      setNotifications(data.items ?? []);
-      setUnreadCount(data.unreadCount ?? 0);
+      setLocalNotifications(data.items ?? []);
+      setLocalUnreadCount(data.unreadCount ?? 0);
     } catch {
       // Offline fallback
     }
   }
 
   useEffect(() => {
+    if (portal) return;
     let active = true;
     async function init() {
       try {
@@ -104,8 +115,8 @@ export function MobileShell({
           unreadCount?: number;
         };
         if (active) {
-          setNotifications(data.items ?? []);
-          setUnreadCount(data.unreadCount ?? 0);
+          setLocalNotifications(data.items ?? []);
+          setLocalUnreadCount(data.unreadCount ?? 0);
         }
       } catch {
         // Offline fallback
@@ -115,9 +126,13 @@ export function MobileShell({
     return () => {
       active = false;
     };
-  }, []);
+  }, [portal]);
 
   async function handleMarkAllRead() {
+    if (portal) {
+      await portal.markAllNotificationsRead();
+      return;
+    }
     await fetch("/api/v1/notifications", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -134,6 +149,7 @@ export function MobileShell({
   async function handleLogout() {
     setLoggingOut(true);
     try {
+      clearClientCache();
       await fetch("/api/v1/auth/logout", { method: "POST" });
       router.replace("/login");
       router.refresh();

@@ -26,6 +26,7 @@ import {
   Surface,
   Textarea,
 } from "@/components/ui";
+import { getCachedValue, setCachedValue } from "@/lib/client-cache";
 
 interface AdminPayrollItem {
   id: string;
@@ -56,12 +57,24 @@ function formatVnd(v: number) {
 }
 
 export default function AdminPayrollPage() {
-  const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [branchId, setBranchId] = useState("");
-  const [selectedId, setSelectedId] = useState("");
-  const [selectedPeriod, setSelectedPeriod] = useState<PayrollPeriod | null>(null);
-  const [items, setItems] = useState<AdminPayrollItem[]>([]);
+  const cachedPeriods = getCachedValue<PayrollPeriod[]>("admin:payroll:periods", 120_000);
+  const cachedBranches = getCachedValue<{ items?: Branch[] }>("ref:branches", 120_000);
+  const initialSelectedId = cachedPeriods?.[0]?.id ?? "";
+  const cachedDetail = initialSelectedId
+    ? getCachedValue<{ period: PayrollPeriod | null; items: AdminPayrollItem[] }>(
+        `admin:payroll:detail:${initialSelectedId}`,
+        120_000,
+      )
+    : undefined;
+
+  const [periods, setPeriods] = useState<PayrollPeriod[]>(cachedPeriods ?? []);
+  const [branches, setBranches] = useState<Branch[]>(cachedBranches?.items ?? []);
+  const [branchId, setBranchId] = useState(cachedBranches?.items?.[0]?.id ?? "");
+  const [selectedId, setSelectedId] = useState(initialSelectedId);
+  const [selectedPeriod, setSelectedPeriod] = useState<PayrollPeriod | null>(
+    cachedDetail?.period ?? null,
+  );
+  const [items, setItems] = useState<AdminPayrollItem[]>(cachedDetail?.items ?? []);
   const [feedback, setFeedback] = useState<{ type: "success" | "error" | "info"; text: string } | null>(
     null,
   );
@@ -129,12 +142,16 @@ export default function AdminPayrollPage() {
       if (pRes.ok) {
         const json = (await pRes.json()) as { items?: PayrollPeriod[] };
         const list = json.items ?? [];
+        setCachedValue("admin:payroll:periods", list);
         setPeriods(list);
-        if (list[0]) setSelectedId(list[0].id);
+        const firstPeriodId = list[0]?.id;
+        if (firstPeriodId) setSelectedId((prev) => prev || firstPeriodId);
       }
-      if (bRes.ok) {
-        const bList = ((await bRes.json()) as { items?: Branch[] }).items ?? [];
-        setBranches(bList);
+    if (bRes.ok) {
+      const bJson = (await bRes.json()) as { items?: Branch[] };
+      const bList = bJson.items ?? [];
+      setCachedValue("ref:branches", bJson);
+      setBranches(bList);
         const first = bList[0];
         if (first) {
           setBranchId(first.id);

@@ -24,6 +24,7 @@ import {
   Surface,
   Textarea,
 } from "@/components/ui";
+import { fetchCachedJson, getCachedValue, setCachedValue } from "@/lib/client-cache";
 
 interface AdminAttendanceRow extends AttendanceRecord {
   check_in_photo_url?: string | null;
@@ -42,12 +43,19 @@ const MODE_LABELS: Record<string, string> = {
 };
 
 export default function AdminAttendancePage() {
-  const [items, setItems] = useState<AdminAttendanceRow[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [total, setTotal] = useState(0);
+  const initialAtt = getCachedValue<{ items: AdminAttendanceRow[]; total: number }>(
+    "admin:attendance:default",
+    120_000,
+  );
+  const initialBr = getCachedValue<{ items?: Branch[] }>("ref:branches", 120_000);
+  const initialDept = getCachedValue<{ items?: Department[] }>("ref:departments", 120_000);
+
+  const [items, setItems] = useState<AdminAttendanceRow[]>(initialAtt?.items ?? []);
+  const [branches, setBranches] = useState<Branch[]>(initialBr?.items ?? []);
+  const [departments, setDepartments] = useState<Department[]>(initialDept?.items ?? []);
+  const [total, setTotal] = useState(initialAtt?.total ?? 0);
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialAtt);
 
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -111,10 +119,14 @@ export default function AdminAttendancePage() {
       try {
         const initParams = new URLSearchParams({ page: "1", pageSize: "20" });
         if (urlPunctuality) initParams.set("punctuality", urlPunctuality);
-        const [attRes, brRes, deptRes] = await Promise.all([
+        const [attRes, brJson, dJson] = await Promise.all([
           fetch(`/api/v1/attendance/history?${initParams.toString()}`),
-          fetch("/api/v1/admin/branches"),
-          fetch("/api/v1/admin/departments"),
+          fetchCachedJson<{ items?: Branch[] }>("ref:branches", "/api/v1/admin/branches", 60_000),
+          fetchCachedJson<{ items?: Department[] }>(
+            "ref:departments",
+            "/api/v1/admin/departments",
+            60_000,
+          ),
         ]);
         if (!active) return;
         if (urlPunctuality) {
@@ -125,17 +137,19 @@ export default function AdminAttendancePage() {
             items?: AdminAttendanceRow[];
             total?: number;
           };
-          setItems(json.items ?? []);
-          setTotal(json.total ?? 0);
+          const nextItems = json.items ?? [];
+          const nextTotal = json.total ?? 0;
+          setItems(nextItems);
+          setTotal(nextTotal);
+          if (!urlPunctuality) {
+            setCachedValue("admin:attendance:default", {
+              items: nextItems,
+              total: nextTotal,
+            });
+          }
         }
-        if (brRes.ok) {
-          const brJson = (await brRes.json()) as { items?: Branch[] };
-          setBranches(brJson.items ?? []);
-        }
-        if (deptRes.ok) {
-          const dJson = (await deptRes.json()) as { items?: Department[] };
-          setDepartments(dJson.items ?? []);
-        }
+        if (brJson?.items) setBranches(brJson.items);
+        if (dJson?.items) setDepartments(dJson.items);
       } finally {
         if (active) setLoading(false);
       }

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui";
 import { useAdminSession } from "@/lib/admin/use-admin-session";
+import { clearClientCache } from "@/lib/client-cache";
 
 const ADMIN_NAV = [
   { href: "/admin", label: "Tổng quan", icon: LayoutDashboard },
@@ -40,6 +41,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   async function handleLogout() {
     setLoggingOut(true);
     try {
+      clearClientCache();
       await fetch("/api/v1/auth/logout", { method: "POST" });
       router.replace("/login");
       router.refresh();

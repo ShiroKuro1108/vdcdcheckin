@@ -1,29 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { EmployeeSummary, UserProfile } from "@chamcong/shared";
+import {
+  AdminSessionContext,
+  type AdminSessionState,
+  type BranchBadge,
+} from "@/components/providers/session-providers";
+import { syncCacheUser } from "@/lib/client-cache";
 
-export interface BranchBadge {
-  id: string;
-  code: string;
-  name: string;
-}
-
-export interface AdminSessionState {
-  loading: boolean;
-  profile: UserProfile | null;
-  employee: EmployeeSummary | null;
-  adminBranchIds: string[];
-  adminBranches: BranchBadge[];
-  forbidden: boolean;
-  error: string | null;
-}
+export type { AdminSessionState, BranchBadge };
 
 export function useAdminSession(): AdminSessionState {
+  const provided = useContext(AdminSessionContext);
   const router = useRouter();
   const [state, setState] = useState<AdminSessionState>({
-    loading: true,
+    loading: !provided,
     profile: null,
     employee: null,
     adminBranchIds: [],
@@ -33,6 +26,7 @@ export function useAdminSession(): AdminSessionState {
   });
 
   useEffect(() => {
+    if (provided) return;
     let active = true;
 
     async function load() {
@@ -72,6 +66,8 @@ export function useAdminSession(): AdminSessionState {
           }
           return;
         }
+
+        syncCacheUser(data.profile.id);
 
         if (data.profile.role === "employee") {
           if (active) {
@@ -118,7 +114,7 @@ export function useAdminSession(): AdminSessionState {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [provided, router]);
 
-  return state;
+  return provided ?? state;
 }

@@ -15,6 +15,7 @@ import {
   Select,
   Surface,
 } from "@/components/ui";
+import { getCachedValue, setCachedValue } from "@/lib/client-cache";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
 
 interface PayrollItemDetail {
@@ -58,10 +59,16 @@ function formatVnd(amount: number): string {
 
 export default function MobilePayrollPage() {
   const session = useMobileSession();
-  const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
-  const [selectedPeriodId, setSelectedPeriodId] = useState<string>("");
-  const [item, setItem] = useState<PayrollItemDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cachedPeriods = getCachedValue<PayrollPeriod[]>("emp:payroll:periods", 120_000);
+  const initialPeriodId = cachedPeriods?.[0]?.id ?? "";
+  const cachedItem = initialPeriodId
+    ? getCachedValue<PayrollItemDetail | null>(`emp:payroll:item:${initialPeriodId}`, 120_000)
+    : undefined;
+
+  const [periods, setPeriods] = useState<PayrollPeriod[]>(cachedPeriods ?? []);
+  const [selectedPeriodId, setSelectedPeriodId] = useState<string>(initialPeriodId);
+  const [item, setItem] = useState<PayrollItemDetail | null>(cachedItem ?? null);
+  const [loading, setLoading] = useState(!cachedPeriods);
   const [downloadingFormat, setDownloadingFormat] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -74,9 +81,11 @@ export default function MobilePayrollPage() {
         if (!res.ok || !active) return;
         const data = (await res.json()) as { items?: PayrollPeriod[] };
         const list = data.items ?? [];
+        setCachedValue("emp:payroll:periods", list);
         setPeriods(list);
-        if (list[0]) {
-          setSelectedPeriodId(list[0].id);
+        const firstPeriodId = list[0]?.id;
+        if (firstPeriodId) {
+          setSelectedPeriodId((prev) => prev || firstPeriodId);
         }
       } finally {
         if (active) setLoading(false);
@@ -93,6 +102,16 @@ export default function MobilePayrollPage() {
 
     let active = true;
     async function loadDetail() {
+      const cached = getCachedValue<PayrollItemDetail | null>(
+        `emp:payroll:item:${selectedPeriodId}`,
+        120_000,
+      );
+      if (cached !== undefined) {
+        await Promise.resolve();
+        if (!active) return;
+        setItem(cached);
+      }
+
       const res = await fetch(`/api/v1/payroll/periods/${selectedPeriodId}?scope=self`);
       if (!active) return;
       if (!res.ok) {
@@ -100,7 +119,9 @@ export default function MobilePayrollPage() {
         return;
       }
       const data = (await res.json()) as { items?: PayrollItemDetail[] };
-      setItem(data.items?.[0] ?? null);
+      const first = data.items?.[0] ?? null;
+      setCachedValue(`emp:payroll:item:${selectedPeriodId}`, first);
+      setItem(first);
     }
     void loadDetail();
     return () => {

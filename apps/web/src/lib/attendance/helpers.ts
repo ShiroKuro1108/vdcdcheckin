@@ -2,7 +2,19 @@ import type { CompanySettings, Shift } from "@chamcong/shared";
 import { ApiError } from "@/lib/http/responses";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+const SETTINGS_CACHE_TTL_MS = 30_000;
+let cachedSettings: { value: CompanySettings; expiresAt: number } | null = null;
+
+export function invalidateCompanySettingsCache(): void {
+  cachedSettings = null;
+}
+
 export async function getCompanySettings(): Promise<CompanySettings> {
+  const now = Date.now();
+  if (cachedSettings && cachedSettings.expiresAt > now) {
+    return cachedSettings.value;
+  }
+
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("company_settings")
@@ -17,6 +29,7 @@ export async function getCompanySettings(): Promise<CompanySettings> {
       "Chưa thiết lập cấu hình doanh nghiệp.",
     );
   }
+  cachedSettings = { value: data, expiresAt: now + SETTINGS_CACHE_TTL_MS };
   return data;
 }
 

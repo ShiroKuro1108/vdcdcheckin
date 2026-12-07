@@ -19,6 +19,7 @@ export async function GET(request: Request) {
     const mode = searchParams.get("mode");
     const channel = searchParams.get("channel");
     const approvalStatus = searchParams.get("approvalStatus");
+    const includePhotos = searchParams.get("includePhotos") !== "false";
     const punctuality =
       searchParams.get("punctuality") ||
       (searchParams.get("lateOnly") === "true" ? "late" : null);
@@ -44,9 +45,11 @@ export async function GET(request: Request) {
       }
       const { data: branchEmps } = await admin
         .from("employees")
-        .select("id")
+        .select("id, employee_code, full_name, department_id")
         .in("primary_branch_id", ctx.adminBranchIds);
-      const branchEmpSet = new Set((branchEmps ?? []).map((e) => e.id as string));
+
+      const branchEmpRows = branchEmps ?? [];
+      const branchEmpSet = new Set(branchEmpRows.map((e) => e.id as string));
 
       if (requestedEmployeeId) {
         if (!branchEmpSet.has(requestedEmployeeId)) {
@@ -54,7 +57,15 @@ export async function GET(request: Request) {
         }
         allowedEmployeeIds = [requestedEmployeeId];
       } else {
-        allowedEmployeeIds = Array.from(branchEmpSet);
+        allowedEmployeeIds = branchEmpRows
+          .filter((e) => {
+            if (departmentId && e.department_id !== departmentId) return false;
+            if (!search) return true;
+            const name = String(e.full_name ?? "").toLowerCase();
+            const code = String(e.employee_code ?? "").toLowerCase();
+            return name.includes(search) || code.includes(search);
+          })
+          .map((e) => e.id as string);
       }
     } else if (ctx.profile.role === "manager") {
       if (!ctx.employee) {
@@ -69,25 +80,35 @@ export async function GET(request: Request) {
       } else if (ctx.employee) {
         const { data: allEmps } = await admin
           .from("employees")
-          .select("id, primary_branch_id, department_id, direct_manager_id");
+          .select("id, employee_code, full_name, primary_branch_id, department_id, direct_manager_id");
         allowedEmployeeIds = (allEmps ?? [])
-          .filter(
-            (e) =>
+          .filter((e) => {
+            const inScope =
               e.id === ctx.employee?.id ||
               e.direct_manager_id === ctx.employee?.id ||
               ctx.managerScopes.some(
                 (s) =>
                   (s.branch_id === null || s.branch_id === e.primary_branch_id) &&
                   (s.department_id === null || s.department_id === e.department_id),
-              ),
-          )
+              );
+            if (!inScope) return false;
+            if (departmentId && e.department_id !== departmentId) return false;
+            if (!search) return true;
+            const name = String(e.full_name ?? "").toLowerCase();
+            const code = String(e.employee_code ?? "").toLowerCase();
+            return name.includes(search) || code.includes(search);
+          })
           .map((e) => e.id as string);
       }
     } else if (requestedEmployeeId) {
       allowedEmployeeIds = [requestedEmployeeId];
     }
 
-    if (ctx.profile.role !== "employee" && (departmentId || search)) {
+    if (
+      scope !== "self" &&
+      ctx.profile.role === "superadmin" &&
+      (departmentId || search)
+    ) {
       let empFilterQuery = admin
         .from("employees")
         .select("id, employee_code, full_name, department_id");
@@ -145,34 +166,40 @@ export async function GET(request: Request) {
     }
 
     const records = data ?? [];
-    const pathsToSign = Array.from(
-      new Set(
-        records
-          .flatMap((r) => [r.check_in_photo_path, r.check_out_photo_path]
-            .filter((p): p is string => isOwnedEmployeePhotoPath(p, r.employee_id as string))),
-      ),
-    );
-
     const signedUrlMap = new Map<string, string>();
-    if (pathsToSign.length > 0) {
-      const { data: signedList } = await admin.storage
-        .from("attendance-photos")
-        .createSignedUrls(pathsToSign, 180);
-      for (const item of signedList ?? []) {
-        if (item.path && item.signedUrl) {
-          signedUrlMap.set(item.path, item.signedUrl);
+    if (includePhotos && records.length > 0) {
+      const pathsToSign = Array.from(
+        new Set(
+          records.flatMap((r) =>
+            [r.check_in_photo_path, r.check_out_photo_path].filter((p): p is string =>
+              isOwnedEmployeePhotoPath(p, r.employee_id as string),
+            ),
+          ),
+        ),
+      );
+
+      if (pathsToSign.length > 0) {
+        const { data: signedList } = await admin.storage
+          .from("attendance-photos")
+          .createSignedUrls(pathsToSign, 180);
+        for (const item of signedList ?? []) {
+          if (item.path && item.signedUrl) {
+            signedUrlMap.set(item.path, item.signedUrl);
+          }
         }
       }
     }
 
     const enriched = records.map((r) => ({
       ...r,
-      check_in_photo_url: r.check_in_photo_path
-        ? (signedUrlMap.get(r.check_in_photo_path) ?? null)
-        : null,
-      check_out_photo_url: r.check_out_photo_path
-        ? (signedUrlMap.get(r.check_out_photo_path) ?? null)
-        : null,
+      check_in_photo_url:
+        includePhotos && r.check_in_photo_path
+          ? (signedUrlMap.get(r.check_in_photo_path) ?? null)
+          : null,
+      check_out_photo_url:
+        includePhotos && r.check_out_photo_path
+          ? (signedUrlMap.get(r.check_out_photo_path) ?? null)
+          : null,
     }));
 
     return NextResponse.json({

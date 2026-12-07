@@ -29,6 +29,7 @@ import {
   Surface,
   Textarea,
 } from "@/components/ui";
+import { getCachedValue, setCachedValue } from "@/lib/client-cache";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
 
 interface HistoryRecord extends AttendanceRecord {
@@ -122,9 +123,15 @@ export default function MobileHistoryPage() {
   const session = useMobileSession();
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
-  const [records, setRecords] = useState<HistoryRecord[]>([]);
-  const [adjustments, setAdjustments] = useState<AdjustmentItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCachedValue<{
+    records: HistoryRecord[];
+    adjustments: AdjustmentItem[];
+  }>(`emp:schedule:${month}`, 120_000);
+  const [records, setRecords] = useState<HistoryRecord[]>(initialCached?.records ?? []);
+  const [adjustments, setAdjustments] = useState<AdjustmentItem[]>(
+    initialCached?.adjustments ?? [],
+  );
+  const [loading, setLoading] = useState(!initialCached);
 
   const photoDialogRef = useRef<HTMLDialogElement>(null);
   const [selectedRecord, setSelectedRecord] = useState<HistoryRecord | null>(null);
@@ -145,19 +152,39 @@ export default function MobileHistoryPage() {
       fetch(`/api/v1/attendance/history?scope=self&from=${from}&to=${to}&page=1&pageSize=100`),
       fetch("/api/v1/attendance/adjustments?scope=self"),
     ]);
+    let nextRecords: HistoryRecord[] = [];
+    let nextAdjustments: AdjustmentItem[] = [];
     if (hRes.ok) {
       const hJson = (await hRes.json()) as { items?: HistoryRecord[] };
-      setRecords(hJson.items ?? []);
+      nextRecords = hJson.items ?? [];
+      setRecords(nextRecords);
     }
     if (aRes.ok) {
       const aJson = (await aRes.json()) as { items?: AdjustmentItem[] };
-      setAdjustments(aJson.items ?? []);
+      nextAdjustments = aJson.items ?? [];
+      setAdjustments(nextAdjustments);
+    }
+    if (hRes.ok && aRes.ok) {
+      setCachedValue(`emp:schedule:${targetMonth}`, {
+        records: nextRecords,
+        adjustments: nextAdjustments,
+      });
     }
   }, []);
 
   const loadData = useCallback(
     async (targetMonth: string = month) => {
-      setLoading(true);
+      const cached = getCachedValue<{
+        records: HistoryRecord[];
+        adjustments: AdjustmentItem[];
+      }>(`emp:schedule:${targetMonth}`, 120_000);
+      if (cached) {
+        setRecords(cached.records);
+        setAdjustments(cached.adjustments);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       try {
         await fetchHistorySnapshot(targetMonth);
       } finally {

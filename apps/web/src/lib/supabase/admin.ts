@@ -1,11 +1,15 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getServerEnv } from "@/lib/env";
 
+const globalForAdmin = globalThis as unknown as {
+  __chamcongAdminClient?: { key: string; client: SupabaseClient };
+};
+
 /**
- * Tạo Supabase Service Role client chỉ dùng phía Server (Route Handlers / Cron).
- * Tuyệt đối không import file này vào Client Component.
+ * Tạo (hoặc tái sử dụng singleton) Supabase Service Role client phía Server.
+ * Giúp giữ HTTP keep-alive và bộ nhớ đệm JWKS trong process, tuyệt đối không import vào Client Component.
  */
-export function createAdminClient() {
+export function createAdminClient(): SupabaseClient {
   const { supabaseUrl, supabaseServiceRoleKey, supabaseAdminConfigured } =
     getServerEnv();
 
@@ -15,10 +19,18 @@ export function createAdminClient() {
     );
   }
 
-  return createClient(supabaseUrl, supabaseServiceRoleKey, {
+  const cacheKey = `${supabaseUrl}|${supabaseServiceRoleKey}`;
+  if (globalForAdmin.__chamcongAdminClient?.key === cacheKey) {
+    return globalForAdmin.__chamcongAdminClient.client;
+  }
+
+  const client = createClient(supabaseUrl, supabaseServiceRoleKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
     },
   });
+
+  globalForAdmin.__chamcongAdminClient = { key: cacheKey, client };
+  return client;
 }

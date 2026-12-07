@@ -42,6 +42,7 @@ import {
   Surface,
   Textarea,
 } from "@/components/ui";
+import { getCachedValue, setCachedValue } from "@/lib/client-cache";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
 
 export type RequestTab = "leave" | "overtime" | "wfh" | "explanation";
@@ -176,11 +177,22 @@ export function EmployeeRequestsView({
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("all");
   const [showFilters, setShowFilters] = useState(false);
 
-  const [leaves, setLeaves] = useState<LeaveView[]>([]);
-  const [overtimes, setOvertimes] = useState<OvertimeView[]>([]);
-  const [wfhList, setWfhList] = useState<WfhItem[]>([]);
-  const [explanations, setExplanations] = useState<ExplanationItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedRequests = getCachedValue<{
+    leaves: LeaveView[];
+    overtimes: OvertimeView[];
+    wfhList: WfhItem[];
+    explanations: ExplanationItem[];
+  }>("emp:requests", 120_000);
+
+  const [leaves, setLeaves] = useState<LeaveView[]>(cachedRequests?.leaves ?? []);
+  const [overtimes, setOvertimes] = useState<OvertimeView[]>(
+    cachedRequests?.overtimes ?? [],
+  );
+  const [wfhList, setWfhList] = useState<WfhItem[]>(cachedRequests?.wfhList ?? []);
+  const [explanations, setExplanations] = useState<ExplanationItem[]>(
+    cachedRequests?.explanations ?? [],
+  );
+  const [loading, setLoading] = useState(!cachedRequests);
 
   const formDialogRef = useRef<HTMLDialogElement>(null);
   const detailDialogRef = useRef<HTMLDialogElement>(null);
@@ -232,25 +244,40 @@ export function EmployeeRequestsView({
         fetch("/api/v1/wfh?scope=self"),
         fetch("/api/v1/attendance/adjustments?scope=self"),
       ]);
+      let nextLeaves = leaves;
+      let nextOvertimes = overtimes;
+      let nextWfh = wfhList;
+      let nextExp = explanations;
       if (lRes.ok) {
         const lJson = (await lRes.json()) as { items?: LeaveRequestRecord[] };
-        setLeaves(lJson.items ?? []);
+        nextLeaves = lJson.items ?? [];
+        setLeaves(nextLeaves);
       }
       if (otRes.ok) {
         const otJson = (await otRes.json()) as { items?: OvertimeRequestRecord[] };
-        setOvertimes(otJson.items ?? []);
+        nextOvertimes = otJson.items ?? [];
+        setOvertimes(nextOvertimes);
       }
       if (wRes.ok) {
         const wJson = (await wRes.json()) as { items?: WfhItem[] };
-        setWfhList(wJson.items ?? []);
+        nextWfh = wJson.items ?? [];
+        setWfhList(nextWfh);
       }
       if (eRes.ok) {
         const eJson = (await eRes.json()) as { items?: ExplanationItem[] };
-        setExplanations(eJson.items ?? []);
+        nextExp = eJson.items ?? [];
+        setExplanations(nextExp);
       }
+      setCachedValue("emp:requests", {
+        leaves: nextLeaves,
+        overtimes: nextOvertimes,
+        wfhList: nextWfh,
+        explanations: nextExp,
+      });
     } finally {
       setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

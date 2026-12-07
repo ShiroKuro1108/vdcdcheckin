@@ -25,6 +25,7 @@ import {
   Surface,
 } from "@/components/ui";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
+import { clearClientCache } from "@/lib/client-cache";
 import { enableBrowserWebPush } from "@/lib/mobile/web-push";
 
 export default function MobileProfilePage() {
@@ -45,6 +46,7 @@ export default function MobileProfilePage() {
   async function handleLogout() {
     setLoggingOut(true);
     try {
+      clearClientCache();
       await fetch("/api/v1/auth/logout", { method: "POST" });
       router.replace("/login");
       router.refresh();

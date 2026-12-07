@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, BellRing, CheckCheck } from "lucide-react";
 import { MobileShell } from "@/components/mobile/mobile-shell";
+import { useOptionalEmployeePortal } from "@/components/providers/session-providers";
 import { AlertBanner, Button, EmptyState, LoadingState, Surface } from "@/components/ui";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
 import { enableBrowserWebPush } from "@/lib/mobile/web-push";
@@ -34,14 +35,23 @@ function formatRelativeTime(iso: string) {
 export default function MobileNotificationsPage() {
   const router = useRouter();
   const session = useMobileSession();
+  const portal = useOptionalEmployeePortal();
 
-  const [items, setItems] = useState<NotificationRow[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [localItems, setLocalItems] = useState<NotificationRow[]>([]);
+  const [localUnreadCount, setLocalUnreadCount] = useState(0);
+  const [localLoading, setLocalLoading] = useState(!portal);
   const [markingAll, setMarkingAll] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
 
+  const items = portal ? portal.notifications : localItems;
+  const unreadCount = portal ? portal.unreadCount : localUnreadCount;
+  const loading = portal ? portal.notificationsLoading : localLoading;
+
   useEffect(() => {
+    if (portal) {
+      void portal.refreshNotifications();
+      return;
+    }
     let active = true;
     async function init() {
       try {
@@ -52,30 +62,35 @@ export default function MobileNotificationsPage() {
             items?: NotificationRow[];
             unreadCount?: number;
           };
-          setItems(json.items ?? []);
-          setUnreadCount(json.unreadCount ?? 0);
+          setLocalItems(json.items ?? []);
+          setLocalUnreadCount(json.unreadCount ?? 0);
         }
       } finally {
-        if (active) setLoading(false);
+        if (active) setLocalLoading(false);
       }
     }
     void init();
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleMarkAllRead() {
     setMarkingAll(true);
     try {
+      if (portal) {
+        await portal.markAllNotificationsRead();
+        return;
+      }
       const res = await fetch("/api/v1/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ markAll: true }),
       });
       if (res.ok) {
-        setItems((prev) => prev.map((it) => ({ ...it, is_read: true })));
-        setUnreadCount(0);
+        setLocalItems((prev) => prev.map((it) => ({ ...it, is_read: true })));
+        setLocalUnreadCount(0);
       }
     } finally {
       setMarkingAll(false);
@@ -84,15 +99,19 @@ export default function MobileNotificationsPage() {
 
   async function handleOpenNotification(item: NotificationRow) {
     if (!item.is_read) {
-      await fetch("/api/v1/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: item.id }),
-      });
-      setItems((prev) =>
-        prev.map((it) => (it.id === item.id ? { ...it, is_read: true } : it)),
-      );
-      setUnreadCount((c) => Math.max(0, c - 1));
+      if (portal) {
+        await portal.markNotificationRead(item.id);
+      } else {
+        await fetch("/api/v1/notifications", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: item.id }),
+        });
+        setLocalItems((prev) =>
+          prev.map((it) => (it.id === item.id ? { ...it, is_read: true } : it)),
+        );
+        setLocalUnreadCount((c) => Math.max(0, c - 1));
+      }
     }
     if (item.target_url) {
       router.push(item.target_url);

@@ -1,29 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { EmployeeSummary, UserProfile } from "@chamcong/shared";
+import {
+  EmployeePortalContext,
+  type EmployeeOrgInfo,
+  type MobileSessionState,
+} from "@/components/providers/session-providers";
+import { syncCacheUser } from "@/lib/client-cache";
 
-export interface EmployeeOrgInfo {
-  branchName: string | null;
-  departmentName: string | null;
-  shiftName: string | null;
-  shiftWindow: string | null;
-}
-
-export interface MobileSessionState {
-  loading: boolean;
-  profile: UserProfile | null;
-  employee: EmployeeSummary | null;
-  employeeOrg: EmployeeOrgInfo | null;
-  allowedBranchIds: string[];
-  error: string | null;
-}
+export type { EmployeeOrgInfo, MobileSessionState };
 
 export function useMobileSession(): MobileSessionState {
+  const provided = useContext(EmployeePortalContext);
   const router = useRouter();
   const [state, setState] = useState<MobileSessionState>({
-    loading: true,
+    loading: !provided,
     profile: null,
     employee: null,
     employeeOrg: null,
@@ -32,6 +25,7 @@ export function useMobileSession(): MobileSessionState {
   });
 
   useEffect(() => {
+    if (provided) return;
     let active = true;
 
     async function load() {
@@ -71,6 +65,10 @@ export function useMobileSession(): MobileSessionState {
           return;
         }
 
+        if (data.profile?.id) {
+          syncCacheUser(data.profile.id);
+        }
+
         if (active) {
           setState({
             loading: false,
@@ -99,7 +97,7 @@ export function useMobileSession(): MobileSessionState {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [provided, router]);
 
-  return state;
+  return provided ? provided.session : state;
 }

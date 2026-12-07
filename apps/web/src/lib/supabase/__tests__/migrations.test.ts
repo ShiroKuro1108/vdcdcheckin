@@ -16,7 +16,7 @@ function readAllMigrations() {
 }
 
 describe("Phase 1 SQL migrations security & integrity", () => {
-  it("contains ordered SQL migration files 0001..0007", () => {
+  it("contains ordered SQL migration files 0001..0008", () => {
     const migrations = readAllMigrations();
     expect(migrations.map((m) => m.file)).toEqual([
       "0001_core_schema.sql",
@@ -26,6 +26,7 @@ describe("Phase 1 SQL migrations security & integrity", () => {
       "0005_superadmin_and_branch_scopes.sql",
       "0006_branch_payroll_and_work_rules.sql",
       "0007_ot_requests_and_hourly_daily_modes.sql",
+      "0008_performance_indexes.sql",
     ]);
   });
 

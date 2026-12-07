@@ -26,12 +26,57 @@ function extractBearerToken(request: Request): string | null {
   return match?.[1]?.trim() || null;
 }
 
+async function resolveUserIdFromClaimsOrUser(request?: Request): Promise<string> {
+  const admin = createAdminClient();
+  const bearerToken = request ? extractBearerToken(request) : null;
+
+  if (bearerToken) {
+    const { data: claimsData, error: claimsErr } = await admin.auth.getClaims(bearerToken);
+    const sub = claimsData?.claims?.sub;
+    if (claimsErr || typeof sub !== "string" || !sub) {
+      throw new ApiError(401, "UNAUTHORIZED", "Mã truy cập không hợp lệ hoặc đã hết hạn.");
+    }
+    return sub;
+  }
+
+  const serverClient = await createClient();
+  const { data: sessionData } = await serverClient.auth.getSession();
+  const cookieAccessToken = sessionData?.session?.access_token;
+
+  if (cookieAccessToken) {
+    const { data: claimsData, error: claimsErr } = await admin.auth.getClaims(cookieAccessToken);
+    const sub = claimsData?.claims?.sub;
+    if (!claimsErr && typeof sub === "string" && sub) {
+      return sub;
+    }
+  }
+
+  const { data, error } = await serverClient.auth.getUser();
+  if (error || !data.user) {
+    throw new ApiError(401, "UNAUTHORIZED", "Vui lòng đăng nhập để tiếp tục.");
+  }
+  return data.user.id;
+}
+
+export async function resolveOptionalCookieUserId(): Promise<string | null> {
+  try {
+    const env = getServerEnv();
+    if (!env.supabaseConfigured || !env.supabaseAdminConfigured) {
+      return null;
+    }
+    return await resolveUserIdFromClaimsOrUser();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Xác thực kép hỗ trợ đồng thời HTTP-only Cookie (Web / Mobile Web)
  * và Authorization: Bearer <JWT> (Mobile App Expo tương lai).
+ * Ưu tiên kiểm tra chữ ký JWT cục bộ bằng JWKS cache (getClaims) + 1 đợt truy vấn song song.
  */
 export async function requireAuth(
-  request: Request,
+  request?: Request,
   options?: { allowPasswordResetPending?: boolean },
 ): Promise<AuthContext> {
   const env = getServerEnv();
@@ -44,29 +89,28 @@ export async function requireAuth(
   }
 
   const admin = createAdminClient();
-  const bearerToken = extractBearerToken(request);
-  let userId: string | null = null;
+  const userId = await resolveUserIdFromClaimsOrUser(request);
 
-  if (bearerToken) {
-    const { data, error } = await admin.auth.getUser(bearerToken);
-    if (error || !data.user) {
-      throw new ApiError(401, "UNAUTHORIZED", "Mã truy cập không hợp lệ hoặc đã hết hạn.");
-    }
-    userId = data.user.id;
-  } else {
-    const serverClient = await createClient();
-    const { data, error } = await serverClient.auth.getUser();
-    if (error || !data.user) {
-      throw new ApiError(401, "UNAUTHORIZED", "Vui lòng đăng nhập để tiếp tục.");
-    }
-    userId = data.user.id;
-  }
+  const [profileRes, employeeRes, branchScopesRes] = await Promise.all([
+    admin
+      .from("user_profiles")
+      .select("id, email, role, is_active, must_change_password")
+      .eq("id", userId)
+      .maybeSingle<UserProfile>(),
+    admin
+      .from("employees")
+      .select(
+        "id, user_id, employee_code, full_name, phone, work_email, primary_branch_id, department_id, job_title, direct_manager_id, default_shift_id, can_field_check_in, can_wfh_check_in, field_auto_approve, employment_status, manager_scopes(id, branch_id, department_id, can_view_payroll)",
+      )
+      .eq("user_id", userId)
+      .maybeSingle<EmployeeSummary & { manager_scopes?: ManagerScope[] | null }>(),
+    admin
+      .from("admin_branch_scopes")
+      .select("branch_id")
+      .eq("user_id", userId),
+  ]);
 
-  const { data: profile, error: profileErr } = await admin
-    .from("user_profiles")
-    .select("id, email, role, is_active, must_change_password")
-    .eq("id", userId)
-    .maybeSingle<UserProfile>();
+  const { data: profile, error: profileErr } = profileRes;
 
   if (profileErr || !profile) {
     throw new ApiError(403, "PROFILE_NOT_FOUND", "Không tìm thấy hồ sơ tài khoản nội bộ.");
@@ -84,48 +128,36 @@ export async function requireAuth(
     );
   }
 
-  const { data: employee } = await admin
-    .from("employees")
-    .select(
-      "id, user_id, employee_code, full_name, phone, work_email, primary_branch_id, department_id, job_title, direct_manager_id, default_shift_id, can_field_check_in, can_wfh_check_in, field_auto_approve, employment_status",
-    )
-    .eq("user_id", userId)
-    .maybeSingle<EmployeeSummary>();
-
-  if (employee && employee.employment_status !== "active") {
-    throw new ApiError(
-      403,
-      "EMPLOYEE_INACTIVE",
-      "Hồ sơ nhân sự hiện không ở trạng thái đang làm việc.",
-    );
-  }
-
+  const rawEmployee = employeeRes.data;
+  let employee: EmployeeSummary | null = null;
   let managerScopes: ManagerScope[] = [];
-  if (profile.role === "manager" && employee) {
-    const { data: scopes } = await admin
-      .from("manager_scopes")
-      .select("id, branch_id, department_id, can_view_payroll")
-      .eq("employee_id", employee.id);
-    managerScopes = (scopes ?? []) as ManagerScope[];
+
+  if (rawEmployee) {
+    const { manager_scopes: rawScopes, ...empFields } = rawEmployee;
+    if (empFields.employment_status !== "active") {
+      throw new ApiError(
+        403,
+        "EMPLOYEE_INACTIVE",
+        "Hồ sơ nhân sự hiện không ở trạng thái đang làm việc.",
+      );
+    }
+    employee = empFields;
+    if (profile.role === "manager") {
+      managerScopes = Array.isArray(rawScopes) ? rawScopes : [];
+    }
   }
 
   let adminBranchIds: string[] = [];
-  if (profile.role === "admin") {
-    const { data: branchScopes, error: scopeErr } = await admin
-      .from("admin_branch_scopes")
-      .select("branch_id")
-      .eq("user_id", userId);
-    if (!scopeErr && branchScopes) {
-      adminBranchIds = Array.from(
-        new Set(branchScopes.map((s) => s.branch_id as string)),
-      );
-    }
+  if (profile.role === "admin" && !branchScopesRes.error && branchScopesRes.data) {
+    adminBranchIds = Array.from(
+      new Set(branchScopesRes.data.map((s) => s.branch_id as string)),
+    );
   }
 
   return {
     userId,
     profile,
-    employee: employee ?? null,
+    employee,
     managerScopes,
     adminBranchIds,
   };

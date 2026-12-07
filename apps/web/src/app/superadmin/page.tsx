@@ -15,6 +15,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import { getCachedValue, setCachedValue } from "@/lib/client-cache";
 
 interface AdminBranchInfo {
   id: string;
@@ -66,10 +67,18 @@ interface OverviewResponse {
 }
 
 export default function SuperadminPage() {
-  const [overview, setOverview] = useState<OverviewResponse | null>(null);
-  const [admins, setAdmins] = useState<AdminAccountRow[]>([]);
-  const [allBranches, setAllBranches] = useState<Branch[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedSuper = getCachedValue<{
+    overview: OverviewResponse | null;
+    admins: AdminAccountRow[];
+    allBranches: Branch[];
+  }>("superadmin:home", 120_000);
+
+  const [overview, setOverview] = useState<OverviewResponse | null>(
+    cachedSuper?.overview ?? null,
+  );
+  const [admins, setAdmins] = useState<AdminAccountRow[]>(cachedSuper?.admins ?? []);
+  const [allBranches, setAllBranches] = useState<Branch[]>(cachedSuper?.allBranches ?? []);
+  const [loading, setLoading] = useState(!cachedSuper);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
     null,
   );
@@ -119,14 +128,32 @@ export default function SuperadminPage() {
           fetch("/api/v1/admin/branches"),
         ]);
         if (!active) return;
-        if (ovRes.ok) setOverview((await ovRes.json()) as OverviewResponse);
+        let nextOv: OverviewResponse | null = null;
+        let nextAdmins: AdminAccountRow[] = [];
+        let nextBranches: Branch[] = [];
+        if (ovRes.ok) {
+          nextOv = (await ovRes.json()) as OverviewResponse;
+          setOverview(nextOv);
+        }
         if (admRes.ok) {
-          setAdmins(((await admRes.json()) as { items?: AdminAccountRow[] }).items ?? []);
+          nextAdmins = ((await admRes.json()) as { items?: AdminAccountRow[] }).items ?? [];
+          setAdmins(nextAdmins);
         }
         if (brRes.ok) {
           const bList = ((await brRes.json()) as { items?: Branch[] }).items ?? [];
+          nextBranches = bList;
           setAllBranches(bList);
-          if (bList[0]) setSelectedBranchIds([bList[0].id]);
+          const firstBranchId = bList[0]?.id;
+          if (firstBranchId) {
+            setSelectedBranchIds((prev) => (prev.length > 0 ? prev : [firstBranchId]));
+          }
+        }
+        if (ovRes.ok && admRes.ok && brRes.ok) {
+          setCachedValue("superadmin:home", {
+            overview: nextOv,
+            admins: nextAdmins,
+            allBranches: nextBranches,
+          });
         }
       } finally {
         if (active) setLoading(false);

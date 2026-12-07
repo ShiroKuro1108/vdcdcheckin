@@ -2,9 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowRight, Building2, Crown, MapPin, Smartphone } from "lucide-react";
 import { HomeLogoutButton } from "@/components/home-logout-button";
+import { resolveOptionalCookieUserId } from "@/lib/auth/context";
 import { getServerEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -37,12 +37,8 @@ export default async function HomePage() {
     redirect("/login");
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  const userId = await resolveOptionalCookieUserId();
+  if (!userId) {
     redirect("/login");
   }
 
@@ -51,7 +47,7 @@ export default async function HomePage() {
     admin
       .from("user_profiles")
       .select("id, email, role, is_active, must_change_password")
-      .eq("id", user.id)
+      .eq("id", userId)
       .maybeSingle<{
         id: string;
         email: string;
@@ -62,7 +58,7 @@ export default async function HomePage() {
     admin
       .from("employees")
       .select("full_name, employee_code")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .maybeSingle<{ full_name: string; employee_code: string }>(),
   ]);
 

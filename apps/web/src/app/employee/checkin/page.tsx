@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   formatWorkDate,
@@ -35,6 +35,7 @@ import {
   PunctualityBadge,
   Surface,
 } from "@/components/ui";
+import { fetchCachedJson, getCachedValue, setCachedValue } from "@/lib/client-cache";
 import { listOfflineCheckIns, syncOfflineCheckIns } from "@/lib/mobile/offline-queue";
 import { useMobileSession } from "@/lib/mobile/use-mobile-session";
 
@@ -76,63 +77,126 @@ export default function MobileCheckInPage() {
   const session = useMobileSession();
   const checkInModalRef = useRef<HTMLDialogElement>(null);
 
-  const [settings, setSettings] = useState<CompanySettings | null>(null);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [todayRecord, setTodayRecord] = useState<HistoryItem | null>(null);
-  const [monthRecords, setMonthRecords] = useState<HistoryItem[]>([]);
-  const [rangeRecords, setRangeRecords] = useState<HistoryItem[]>([]);
-
-  const [selectedMode, setSelectedMode] = useState<CheckInMode>("branch");
-  const [mobileStep, setMobileStep] = useState<"select" | "detail">("select");
   const [fromDate, setFromDate] = useState(() => {
     const today = formatWorkDate(new Date());
     return `${today.slice(0, 7)}-01`;
   });
   const [toDate, setToDate] = useState(() => formatWorkDate(new Date()));
 
-  const [loading, setLoading] = useState(true);
+  const initialCacheKey = `emp:checkin:${fromDate}:${toDate}`;
+  const cachedCheckin = getCachedValue<{
+    monthRecords: HistoryItem[];
+    rangeRecords: HistoryItem[];
+    todayRecord: HistoryItem | null;
+  }>(initialCacheKey, 120_000);
+  const cachedSettings = getCachedValue<{ settings?: CompanySettings }>("ref:settings", 120_000);
+  const cachedBranches = getCachedValue<{ items?: Branch[] }>("ref:branches", 120_000);
+
+  const [settings, setSettings] = useState<CompanySettings | null>(
+    cachedSettings?.settings ?? null,
+  );
+  const [branches, setBranches] = useState<Branch[]>(
+    (cachedBranches?.items ?? []).filter((b) => b.is_active),
+  );
+  const [todayRecord, setTodayRecord] = useState<HistoryItem | null>(
+    cachedCheckin?.todayRecord ?? null,
+  );
+  const [monthRecords, setMonthRecords] = useState<HistoryItem[]>(
+    cachedCheckin?.monthRecords ?? [],
+  );
+  const [rangeRecords, setRangeRecords] = useState<HistoryItem[]>(
+    cachedCheckin?.rangeRecords ?? [],
+  );
+
+  const [selectedMode, setSelectedMode] = useState<CheckInMode>("branch");
+  const [mobileStep, setMobileStep] = useState<"select" | "detail">("select");
+
+  const [loading, setLoading] = useState(!cachedCheckin);
   const [offlineCount, setOfflineCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [banner, setBanner] = useState<{ type: "success" | "error" | "info"; text: string } | null>(
     null,
   );
 
-  const fetchCheckInSnapshot = useCallback(async () => {
+  async function fetchCheckInSnapshot() {
     if (!session.employee) return;
     const today = formatWorkDate(new Date());
     const monthPrefix = today.slice(0, 7);
     const monthFrom = `${monthPrefix}-01`;
-    const [settingsRes, branchesRes, monthRes, rangeRes, offlineItems] = await Promise.all([
-      fetch("/api/v1/admin/settings"),
-      fetch("/api/v1/admin/branches"),
-      fetch(`/api/v1/attendance/history?scope=self&from=${monthFrom}&to=${today}&page=1&pageSize=60`),
-      fetch(`/api/v1/attendance/history?scope=self&from=${fromDate}&to=${toDate}&page=1&pageSize=60`),
+    const sameRange = fromDate === monthFrom && toDate === today;
+
+    const [settingsJson, branchesJson, monthRes, rangeRes, offlineItems] = await Promise.all([
+      fetchCachedJson<{ settings?: CompanySettings }>(
+        "ref:settings",
+        "/api/v1/admin/settings",
+        60_000,
+      ),
+      fetchCachedJson<{ items?: Branch[] }>(
+        "ref:branches",
+        "/api/v1/admin/branches",
+        60_000,
+      ),
+      fetch(
+        `/api/v1/attendance/history?scope=self&includePhotos=false&from=${monthFrom}&to=${today}&page=1&pageSize=60`,
+      ),
+      sameRange
+        ? Promise.resolve(null)
+        : fetch(
+            `/api/v1/attendance/history?scope=self&includePhotos=false&from=${fromDate}&to=${toDate}&page=1&pageSize=60`,
+          ),
       listOfflineCheckIns(session.employee.id),
     ]);
 
-    if (settingsRes.ok) {
-      const sJson = (await settingsRes.json()) as { settings?: CompanySettings };
-      if (sJson.settings) setSettings(sJson.settings);
+    if (settingsJson?.settings) setSettings(settingsJson.settings);
+    if (branchesJson?.items) {
+      setBranches(branchesJson.items.filter((b) => b.is_active));
     }
-    if (branchesRes.ok) {
-      const bJson = (await branchesRes.json()) as { items?: Branch[] };
-      setBranches((bJson.items ?? []).filter((b) => b.is_active));
-    }
+
+    let nextMonth: HistoryItem[] = [];
+    let nextToday: HistoryItem | null = null;
+    let nextRange: HistoryItem[] = [];
+
     if (monthRes.ok) {
       const mJson = (await monthRes.json()) as { items?: HistoryItem[] };
-      const items = mJson.items ?? [];
-      setMonthRecords(items);
-      setTodayRecord(items.find((r) => r.work_date === today) ?? null);
+      nextMonth = mJson.items ?? [];
+      nextToday = nextMonth.find((r) => r.work_date === today) ?? null;
+      setMonthRecords(nextMonth);
+      setTodayRecord(nextToday);
+      if (sameRange) {
+        nextRange = nextMonth;
+        setRangeRecords(nextMonth);
+      }
     }
-    if (rangeRes.ok) {
+    if (rangeRes && rangeRes.ok) {
       const rJson = (await rangeRes.json()) as { items?: HistoryItem[] };
-      setRangeRecords(rJson.items ?? []);
+      nextRange = rJson.items ?? [];
+      setRangeRecords(nextRange);
+    }
+
+    if (monthRes.ok && (sameRange || rangeRes?.ok)) {
+      setCachedValue(`emp:checkin:${fromDate}:${toDate}`, {
+        monthRecords: nextMonth,
+        rangeRecords: nextRange,
+        todayRecord: nextToday,
+      });
     }
     setOfflineCount(offlineItems.length);
-  }, [session.employee, fromDate, toDate]);
+  }
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  async function loadData() {
+    const cached = getCachedValue<{
+      monthRecords: HistoryItem[];
+      rangeRecords: HistoryItem[];
+      todayRecord: HistoryItem | null;
+    }>(`emp:checkin:${fromDate}:${toDate}`, 120_000);
+    if (cached) {
+      setMonthRecords(cached.monthRecords);
+      setRangeRecords(cached.rangeRecords);
+      setTodayRecord(cached.todayRecord);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       await fetchCheckInSnapshot();
     } catch {
@@ -140,14 +204,76 @@ export default function MobileCheckInPage() {
     } finally {
       setLoading(false);
     }
-  }, [fetchCheckInSnapshot]);
+  }
 
   useEffect(() => {
     let active = true;
     async function init() {
       if (!session.employee) return;
+      const today = formatWorkDate(new Date());
+      const monthPrefix = today.slice(0, 7);
+      const monthFrom = `${monthPrefix}-01`;
+      const sameRange = fromDate === monthFrom && toDate === today;
+
       try {
-        await fetchCheckInSnapshot();
+        const [settingsJson, branchesJson, monthRes, rangeRes, offlineItems] =
+          await Promise.all([
+            fetchCachedJson<{ settings?: CompanySettings }>(
+              "ref:settings",
+              "/api/v1/admin/settings",
+              60_000,
+            ),
+            fetchCachedJson<{ items?: Branch[] }>(
+              "ref:branches",
+              "/api/v1/admin/branches",
+              60_000,
+            ),
+            fetch(
+              `/api/v1/attendance/history?scope=self&includePhotos=false&from=${monthFrom}&to=${today}&page=1&pageSize=60`,
+            ),
+            sameRange
+              ? Promise.resolve(null)
+              : fetch(
+                  `/api/v1/attendance/history?scope=self&includePhotos=false&from=${fromDate}&to=${toDate}&page=1&pageSize=60`,
+                ),
+            listOfflineCheckIns(session.employee.id),
+          ]);
+        if (!active) return;
+
+        if (settingsJson?.settings) setSettings(settingsJson.settings);
+        if (branchesJson?.items) {
+          setBranches(branchesJson.items.filter((b) => b.is_active));
+        }
+
+        let nextMonth: HistoryItem[] = [];
+        let nextToday: HistoryItem | null = null;
+        let nextRange: HistoryItem[] = [];
+
+        if (monthRes.ok) {
+          const mJson = (await monthRes.json()) as { items?: HistoryItem[] };
+          nextMonth = mJson.items ?? [];
+          nextToday = nextMonth.find((r) => r.work_date === today) ?? null;
+          setMonthRecords(nextMonth);
+          setTodayRecord(nextToday);
+          if (sameRange) {
+            nextRange = nextMonth;
+            setRangeRecords(nextMonth);
+          }
+        }
+        if (rangeRes && rangeRes.ok) {
+          const rJson = (await rangeRes.json()) as { items?: HistoryItem[] };
+          nextRange = rJson.items ?? [];
+          setRangeRecords(nextRange);
+        }
+
+        if (monthRes.ok && (sameRange || rangeRes?.ok)) {
+          setCachedValue(`emp:checkin:${fromDate}:${toDate}`, {
+            monthRecords: nextMonth,
+            rangeRecords: nextRange,
+            todayRecord: nextToday,
+          });
+        }
+        setOfflineCount(offlineItems.length);
       } catch {
         // Offline fallback
       } finally {
@@ -158,7 +284,7 @@ export default function MobileCheckInPage() {
     return () => {
       active = false;
     };
-  }, [session.employee, fetchCheckInSnapshot]);
+  }, [session.employee, fromDate, toDate]);
 
   const monthStats = useMemo(() => {
     let dayCredits = 0;
