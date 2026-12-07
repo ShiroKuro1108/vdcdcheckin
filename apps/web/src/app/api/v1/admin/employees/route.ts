@@ -305,6 +305,17 @@ export async function PATCH(request: Request) {
       throw new ApiError(403, "FORBIDDEN", "Không được phép chỉnh sửa tài khoản Superadmin.");
     }
 
+    let existingExtraBranchIds: string[] = [];
+    if (body.allowedBranchIds !== undefined) {
+      const { data: currentExtras } = await admin
+        .from("employee_allowed_branches")
+        .select("branch_id")
+        .eq("employee_id", body.id);
+      existingExtraBranchIds = (currentExtras ?? []).map(
+        (row) => row.branch_id as string,
+      );
+    }
+
     if (ctx.profile.role === "admin") {
       requireBranchAccess(ctx, current.primary_branch_id);
       if (currentRole === "admin") {
@@ -339,11 +350,19 @@ export async function PATCH(request: Request) {
         }
       }
       if (body.allowedBranchIds !== undefined) {
-        const invalidExtra = body.allowedBranchIds.find(
-          (bid) => !ctx.adminBranchIds.includes(bid),
+        const existingExtraSet = new Set(existingExtraBranchIds);
+        const invalidNewBranch = body.allowedBranchIds.find(
+          (bid) =>
+            !ctx.adminBranchIds.includes(bid) &&
+            !existingExtraSet.has(bid) &&
+            bid !== current.primary_branch_id,
         );
-        if (invalidExtra) {
-          throw new ApiError(403, "BRANCH_FORBIDDEN", "Không được gán chi nhánh ngoài phạm vi quản lý.");
+        if (invalidNewBranch) {
+          throw new ApiError(
+            403,
+            "BRANCH_FORBIDDEN",
+            "Không được gán chi nhánh ngoài phạm vi quản lý.",
+          );
         }
       }
     }
@@ -398,8 +417,19 @@ export async function PATCH(request: Request) {
 
     if (body.allowedBranchIds !== undefined) {
       const primaryId = body.primaryBranchId ?? (current.primary_branch_id as string);
+      const preservedOutOfScope =
+        ctx.profile.role === "admin"
+          ? existingExtraBranchIds.filter((bid) => !ctx.adminBranchIds.includes(bid))
+          : [];
+      const requestedScoped =
+        ctx.profile.role === "admin"
+          ? body.allowedBranchIds.filter((bid) => ctx.adminBranchIds.includes(bid))
+          : body.allowedBranchIds;
+
       const extras = Array.from(
-        new Set(body.allowedBranchIds.filter((bid) => bid !== primaryId)),
+        new Set(
+          [...preservedOutOfScope, ...requestedScoped].filter((bid) => bid !== primaryId),
+        ),
       );
       await admin
         .from("employee_allowed_branches")

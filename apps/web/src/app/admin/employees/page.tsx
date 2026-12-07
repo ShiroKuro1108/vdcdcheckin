@@ -95,6 +95,7 @@ export default function AdminEmployeesPage() {
     canWfhCheckIn: boolean;
   } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editErrorMsg, setEditErrorMsg] = useState<string | null>(null);
 
   async function reload() {
     const res = await fetch("/api/v1/admin/employees");
@@ -203,12 +204,16 @@ export default function AdminEmployeesPage() {
   }
 
   function openEditModal(emp: EmployeeRow) {
+    const visibleBranchSet = new Set(branches.map((b) => b.id));
     const allowedIds = Array.from(
       new Set([
         emp.primary_branch_id,
-        ...(emp.employee_allowed_branches ?? []).map((x) => x.branch_id),
+        ...(emp.employee_allowed_branches ?? [])
+          .map((x) => x.branch_id)
+          .filter((bid) => visibleBranchSet.size === 0 || visibleBranchSet.has(bid)),
       ]),
     );
+    setEditErrorMsg(null);
     setEditing({
       id: emp.id,
       fullName: emp.full_name,
@@ -231,6 +236,7 @@ export default function AdminEmployeesPage() {
     event.preventDefault();
     if (!editing) return;
     setSavingEdit(true);
+    setEditErrorMsg(null);
     try {
       const res = await fetch("/api/v1/admin/employees", {
         method: "PATCH",
@@ -253,7 +259,9 @@ export default function AdminEmployeesPage() {
       });
       const j = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !j.ok) {
-        setFeedback({ type: "err", text: j.error || "Không thể cập nhật nhân sự." });
+        const msg = j.error || "Không thể cập nhật nhân sự.";
+        setEditErrorMsg(msg);
+        setFeedback({ type: "err", text: msg });
         return;
       }
       editDialogRef.current?.close();
@@ -952,6 +960,12 @@ export default function AdminEmployeesPage() {
                 />
               </div>
             </div>
+
+            {editErrorMsg && (
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {editErrorMsg}
+              </p>
+            )}
 
             <button
               type="submit"
