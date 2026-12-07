@@ -189,10 +189,10 @@ export default function EmployeeHomePage() {
       await Promise.all([
         fetch("/api/v1/admin/settings"),
         fetch("/api/v1/admin/branches"),
-        fetch(`/api/v1/attendance/history?from=${monthFrom}&to=${monthTo}&page=1&pageSize=60`),
-        fetch(`/api/v1/attendance/history?from=${mondayIso}&to=${sundayIso}&page=1&pageSize=14`),
+        fetch(`/api/v1/attendance/history?scope=self&from=${monthFrom}&to=${monthTo}&page=1&pageSize=60`),
+        fetch(`/api/v1/attendance/history?scope=self&from=${mondayIso}&to=${sundayIso}&page=1&pageSize=14`),
         fetch("/api/v1/notifications"),
-        listOfflineCheckIns(),
+        listOfflineCheckIns(session.employee.id),
       ]);
 
     if (settingsRes.ok) {
@@ -314,8 +314,9 @@ export default function EmployeeHomePage() {
 
   async function handleSyncOffline() {
     setSyncing(true);
-    const result = await syncOfflineCheckIns();
-    const remaining = await listOfflineCheckIns();
+    const employeeId = session.employee?.id;
+    const result = await syncOfflineCheckIns(employeeId);
+    const remaining = await listOfflineCheckIns(employeeId);
     setOfflineCount(remaining.length);
     await loadWorkspaceData();
     setSyncing(false);

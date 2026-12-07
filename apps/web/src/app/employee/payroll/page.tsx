@@ -70,7 +70,7 @@ export default function MobilePayrollPage() {
     async function initPeriods() {
       if (!session.employee) return;
       try {
-        const res = await fetch("/api/v1/payroll/periods");
+        const res = await fetch("/api/v1/payroll/periods?scope=self");
         if (!res.ok || !active) return;
         const data = (await res.json()) as { items?: PayrollPeriod[] };
         const list = data.items ?? [];
@@ -93,7 +93,7 @@ export default function MobilePayrollPage() {
 
     let active = true;
     async function loadDetail() {
-      const res = await fetch(`/api/v1/payroll/periods/${selectedPeriodId}`);
+      const res = await fetch(`/api/v1/payroll/periods/${selectedPeriodId}?scope=self`);
       if (!active) return;
       if (!res.ok) {
         setItem(null);
@@ -115,7 +115,7 @@ export default function MobilePayrollPage() {
 
     try {
       const res = await fetch(
-        `/api/v1/payroll/periods/${selectedPeriodId}/export?format=${format}`,
+        `/api/v1/payroll/periods/${selectedPeriodId}/export?format=${format}&scope=self`,
       );
       if (!res.ok) {
         const err = (await res.json()) as { error?: string };

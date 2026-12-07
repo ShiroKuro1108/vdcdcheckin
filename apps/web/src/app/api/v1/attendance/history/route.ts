@@ -12,6 +12,7 @@ export async function GET(request: Request) {
     const from = searchParams.get("from");
     const to = searchParams.get("to");
     const requestedEmployeeId = searchParams.get("employeeId");
+    const scope = searchParams.get("scope");
     const branchId = searchParams.get("branchId");
     const departmentId = searchParams.get("departmentId");
     const search = searchParams.get("search")?.trim().toLowerCase() ?? "";
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
 
     let allowedEmployeeIds: string[] | null = null;
 
-    if (ctx.profile.role === "employee") {
+    if (scope === "self" || ctx.profile.role === "employee") {
       if (!ctx.employee) {
         return NextResponse.json({ ok: true, items: [], total: 0, page, pageSize });
       }

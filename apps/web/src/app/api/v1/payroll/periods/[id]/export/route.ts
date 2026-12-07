@@ -29,6 +29,7 @@ export async function GET(
     assertUuid(id);
     const { searchParams } = new URL(request.url);
     const format = (searchParams.get("format") || "pdf").toLowerCase();
+    const isSelfScope = searchParams.get("scope") === "self";
     const requestedEmployeeId = searchParams.get("employeeId");
 
     if (!["pdf", "xlsx", "csv"].includes(format)) {
@@ -43,24 +44,24 @@ export async function GET(
       .maybeSingle();
 
     if (!period) throw new ApiError(404, "PAYROLL_NOT_FOUND", "Không tìm thấy kỳ lương.");
-    if (!["superadmin", "admin"].includes(ctx.profile.role) && period.status === "draft") {
+    if ((isSelfScope || !["superadmin", "admin"].includes(ctx.profile.role)) && period.status === "draft") {
       throw new ApiError(403, "PAYROLL_NOT_PUBLISHED", "Bảng lương chưa được phát hành.");
     }
-    if (ctx.profile.role === "admin") {
+    if (!isSelfScope && ctx.profile.role === "admin") {
       requireBranchAccess(ctx, period.branch_id);
     }
 
     const targetEmployeeId =
-      ctx.profile.role === "employee"
+      isSelfScope || ctx.profile.role === "employee"
         ? ctx.employee?.id ?? null
         : requestedEmployeeId;
 
-    if (ctx.profile.role === "employee" && !targetEmployeeId) {
+    if ((isSelfScope || ctx.profile.role === "employee") && !targetEmployeeId) {
       throw new ApiError(403, "NO_EMPLOYEE_RECORD", "Không có hồ sơ nhân sự.");
     }
 
     if (
-      ctx.profile.role === "employee" &&
+      (isSelfScope || ctx.profile.role === "employee") &&
       requestedEmployeeId &&
       requestedEmployeeId !== ctx.employee?.id
     ) {

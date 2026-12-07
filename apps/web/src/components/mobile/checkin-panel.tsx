@@ -334,11 +334,12 @@ export function CheckInPanel({
       if (mode === "field" || (err instanceof Error && err.message === "OFFLINE")) {
         await enqueueOfflineCheckIn({
           id: idempotencyKey,
+          employeeId: employee.id,
           payload,
           photoBlob: capturedPhoto.blob,
           createdAt: new Date().toISOString(),
         });
-        const nextItems = await listOfflineCheckIns();
+        const nextItems = await listOfflineCheckIns(employee.id);
         onOfflineChanged?.(nextItems.length);
         setCapturedPhoto(null);
         setStatusBanner({

@@ -10,6 +10,7 @@ export async function GET(request: Request) {
   try {
     const ctx = await requireAuth(request);
     const admin = createAdminClient();
+    const isSelfScope = new URL(request.url).searchParams.get("scope") === "self";
 
     let query = admin
       .from("payroll_periods")
@@ -17,7 +18,13 @@ export async function GET(request: Request) {
       .order("start_date", { ascending: false })
       .limit(36);
 
-    if (ctx.profile.role === "admin") {
+    if (isSelfScope) {
+      if (!ctx.employee) {
+        return NextResponse.json({ ok: true, items: [] });
+      }
+      query = query.in("status", ["approved", "paid_locked"]);
+      query = query.or(`branch_id.is.null,branch_id.eq.${ctx.employee.primary_branch_id}`);
+    } else if (ctx.profile.role === "admin") {
       if (ctx.adminBranchIds.length === 0) {
         return NextResponse.json({ ok: true, items: [] });
       }

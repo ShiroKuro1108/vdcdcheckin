@@ -142,8 +142,8 @@ export default function MobileHistoryPage() {
   const fetchHistorySnapshot = useCallback(async (targetMonth: string) => {
     const { from, to } = monthDateBounds(targetMonth);
     const [hRes, aRes] = await Promise.all([
-      fetch(`/api/v1/attendance/history?from=${from}&to=${to}&page=1&pageSize=100`),
-      fetch("/api/v1/attendance/adjustments"),
+      fetch(`/api/v1/attendance/history?scope=self&from=${from}&to=${to}&page=1&pageSize=100`),
+      fetch("/api/v1/attendance/adjustments?scope=self"),
     ]);
     if (hRes.ok) {
       const hJson = (await hRes.json()) as { items?: HistoryRecord[] };

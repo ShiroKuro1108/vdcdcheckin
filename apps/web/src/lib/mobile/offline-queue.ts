@@ -2,6 +2,7 @@ import type { CheckInRequest } from "@chamcong/shared";
 
 export interface OfflineCheckInItem {
   id: string;
+  employeeId?: string;
   payload: Omit<CheckInRequest, "photoPath">;
   photoBlob: Blob;
   createdAt: string;
@@ -36,13 +37,20 @@ export async function enqueueOfflineCheckIn(
   });
 }
 
-export async function listOfflineCheckIns(): Promise<OfflineCheckInItem[]> {
+export async function listOfflineCheckIns(
+  employeeId?: string,
+): Promise<OfflineCheckInItem[]> {
   if (typeof indexedDB === "undefined") return [];
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readonly");
     const req = tx.objectStore(STORE_NAME).getAll();
-    req.onsuccess = () => resolve((req.result as OfflineCheckInItem[]) ?? []);
+    req.onsuccess = () => {
+      const all = (req.result as OfflineCheckInItem[]) ?? [];
+      resolve(
+        employeeId ? all.filter((item) => item.employeeId === employeeId) : all,
+      );
+    };
     req.onerror = () => reject(req.error);
   });
 }
@@ -84,11 +92,13 @@ export async function uploadAttendancePhoto(photoBlob: Blob): Promise<string> {
   return urlData.path;
 }
 
-export async function syncOfflineCheckIns(): Promise<{
+export async function syncOfflineCheckIns(
+  employeeId?: string,
+): Promise<{
   synced: number;
   failed: number;
 }> {
-  const items = await listOfflineCheckIns();
+  const items = await listOfflineCheckIns(employeeId);
   let synced = 0;
   let failed = 0;
 

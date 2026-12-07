@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   try {
     const ctx = await requireAuth(request);
     const admin = createAdminClient();
+    const isSelfScope = new URL(request.url).searchParams.get("scope") === "self";
 
     let query = admin
       .from("wfh_requests")
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
       .order("work_date", { ascending: false })
       .limit(100);
 
-    if (ctx.profile.role === "employee") {
+    if (isSelfScope || ctx.profile.role === "employee") {
       if (!ctx.employee) {
         return NextResponse.json({ ok: true, items: [] });
       }
@@ -29,11 +30,11 @@ export async function GET(request: Request) {
     if (error) throw new ApiError(500, "WFH_QUERY_FAILED", error.message);
 
     const items = (data ?? []).filter((row) => {
+      if (isSelfScope || ctx.profile.role === "employee") {
+        return Boolean(ctx.employee && row.employee_id === ctx.employee.id);
+      }
       if (ctx.profile.role === "superadmin") {
         return true;
-      }
-      if (ctx.profile.role === "employee") {
-        return Boolean(ctx.employee && row.employee_id === ctx.employee.id);
       }
       const emp = row.employees as {
         id: string;

@@ -105,9 +105,9 @@ export default function MobileCheckInPage() {
     const [settingsRes, branchesRes, monthRes, rangeRes, offlineItems] = await Promise.all([
       fetch("/api/v1/admin/settings"),
       fetch("/api/v1/admin/branches"),
-      fetch(`/api/v1/attendance/history?from=${monthFrom}&to=${today}&page=1&pageSize=60`),
-      fetch(`/api/v1/attendance/history?from=${fromDate}&to=${toDate}&page=1&pageSize=60`),
-      listOfflineCheckIns(),
+      fetch(`/api/v1/attendance/history?scope=self&from=${monthFrom}&to=${today}&page=1&pageSize=60`),
+      fetch(`/api/v1/attendance/history?scope=self&from=${fromDate}&to=${toDate}&page=1&pageSize=60`),
+      listOfflineCheckIns(session.employee.id),
     ]);
 
     if (settingsRes.ok) {
@@ -186,8 +186,9 @@ export default function MobileCheckInPage() {
 
   async function handleSyncOffline() {
     setSyncing(true);
-    const result = await syncOfflineCheckIns();
-    const remaining = await listOfflineCheckIns();
+    const employeeId = session.employee?.id;
+    const result = await syncOfflineCheckIns(employeeId);
+    const remaining = await listOfflineCheckIns(employeeId);
     setOfflineCount(remaining.length);
     await loadData();
     setSyncing(false);

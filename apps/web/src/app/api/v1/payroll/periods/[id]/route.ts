@@ -12,6 +12,7 @@ export async function GET(
     const ctx = await requireAuth(request);
     const { id } = await context.params;
     assertUuid(id);
+    const isSelfScope = new URL(request.url).searchParams.get("scope") === "self";
     const admin = createAdminClient();
 
     const { data: period } = await admin
@@ -24,19 +25,33 @@ export async function GET(
       throw new ApiError(404, "PAYROLL_NOT_FOUND", "Không tìm thấy kỳ lương.");
     }
 
-    if (!["superadmin", "admin"].includes(ctx.profile.role) && period.status === "draft") {
+    if ((isSelfScope || !["superadmin", "admin"].includes(ctx.profile.role)) && period.status === "draft") {
       throw new ApiError(403, "PAYROLL_NOT_PUBLISHED", "Kỳ lương này chưa được phát hành.");
     }
-    if (ctx.profile.role === "admin") {
+    if (!isSelfScope && ctx.profile.role === "admin") {
       requireBranchAccess(ctx, period.branch_id);
     }
 
-    const { data: rawItems, error } = await admin
+    if (isSelfScope && !ctx.employee) {
+      return NextResponse.json({
+        ok: true,
+        period,
+        items: [],
+      });
+    }
+
+    let itemsQuery = admin
       .from("payroll_items")
       .select(
         "*, employees!inner(id, employee_code, full_name, primary_branch_id, department_id, branches!employees_primary_branch_id_fkey(name), departments!employees_department_id_fkey(name))",
       )
       .eq("payroll_period_id", id);
+
+    if (isSelfScope && ctx.employee) {
+      itemsQuery = itemsQuery.eq("employee_id", ctx.employee.id);
+    }
+
+    const { data: rawItems, error } = await itemsQuery;
 
     if (error) throw new ApiError(500, "PAYROLL_ITEMS_FAILED", error.message);
 

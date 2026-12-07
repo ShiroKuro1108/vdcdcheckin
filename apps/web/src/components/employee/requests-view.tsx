@@ -227,10 +227,10 @@ export function EmployeeRequestsView({
   const loadData = useCallback(async () => {
     try {
       const [lRes, otRes, wRes, eRes] = await Promise.all([
-        fetch("/api/v1/leaves"),
-        fetch("/api/v1/overtime"),
-        fetch("/api/v1/wfh"),
-        fetch("/api/v1/attendance/adjustments"),
+        fetch("/api/v1/leaves?scope=self"),
+        fetch("/api/v1/overtime?scope=self"),
+        fetch("/api/v1/wfh?scope=self"),
+        fetch("/api/v1/attendance/adjustments?scope=self"),
       ]);
       if (lRes.ok) {
         const lJson = (await lRes.json()) as { items?: LeaveRequestRecord[] };
