@@ -480,16 +480,26 @@ export default function AdminOrganizationPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <label htmlFor="c-name" className="block text-xs font-semibold text-slate-700">
-                Tên doanh nghiệp
+                {isSuperadmin ? "Tên doanh nghiệp" : "Tên chi nhánh"}
               </label>
               <input
                 id="c-name"
                 type="text"
-                value={settings.company_name}
-                onChange={(e) =>
-                  setSettings({ ...settings, company_name: e.target.value })
+                readOnly={!isSuperadmin}
+                value={
+                  isSuperadmin
+                    ? settings.company_name
+                    : (branches.length > 0
+                        ? branches.map((b) => b.name).join(", ")
+                        : session.adminBranches.map((b) => b.name).join(", ")) || "—"
                 }
-                className="mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-xs"
+                onChange={(e) => {
+                  if (!isSuperadmin) return;
+                  setSettings({ ...settings, company_name: e.target.value });
+                }}
+                className={`mt-1 min-h-10 w-full rounded-lg border border-slate-300 px-3 text-xs ${
+                  !isSuperadmin ? "bg-slate-50 text-slate-700" : ""
+                }`}
               />
             </div>
 
